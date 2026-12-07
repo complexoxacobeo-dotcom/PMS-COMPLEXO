@@ -1,7 +1,11 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInAnonymously } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, collection, getDocs, updateDoc, query, where, orderBy, addDoc, documentId, onSnapshot } from 'firebase/firestore';
+import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from 'firebase/auth';
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs, updateDoc, query, where, orderBy, addDoc, documentId, onSnapshot, runTransaction } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
+import { isAllowedEmail } from './allowed-emails.js';
+import { addCalendarDays, eachCalendarDate } from './madrid-dates.js';
+import { mergeDayRooms } from './room-merge.js';
+import * as madridDates from './madrid-dates.js';
 
 const firebaseConfig = {
   ...firebaseAppletConfig,
@@ -11,6 +15,7 @@ const firebaseConfig = {
 let _memConfigCache = {};
 let _memConfigTime = 0;
 let _memDailyCache = {};
+let _loadedSnapshots = {};
 let _memChatMessages = [];
 let _chatUnsubscribe = null;
 let _oldDbQuotaExceeded = false;
@@ -19,49 +24,88 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 const oldDb = getFirestore(app, "ai-studio-generated-7f348efa-1b24-4897-9746-18d7a6eacd36");
 const auth = getAuth(app);
-const provider = new GoogleAuthProvider();
-provider.addScope('https://www.googleapis.com/auth/calendar.events');
-provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
+
+const mailboxProvider = new GoogleAuthProvider();
+mailboxProvider.addScope('https://www.googleapis.com/auth/calendar.events');
+mailboxProvider.addScope('https://www.googleapis.com/auth/gmail.readonly');
+mailboxProvider.setCustomParameters({ prompt: 'select_account' });
+
+const loginProvider = new GoogleAuthProvider();
+loginProvider.setCustomParameters({ prompt: 'select_account' });
 
 let authResolved = false;
 let googleAccessToken = null;
 try {
-  // Limpar todas as claves planing_day_* e cached_app_config* de localStorage
-  // que encheron o límite de 5MB do navegador e provocaban datos antigos/borrados
   const keysToRemove = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k && (k.startsWith('planing_day_') || k.startsWith('cached_app_config'))) {
+    if (k && (k.startsWith('planing_day_') || k.startsWith('cached_app_config') || k === 'cached_credentials' || k === 'creds_xacobeo_admin_v1' || k === 'localMode')) {
       keysToRemove.push(k);
     }
   }
   keysToRemove.forEach(k => {
-    try { localStorage.removeItem(k); } catch(e) {}
+    try { localStorage.removeItem(k); } catch (e) {}
   });
-  if (!localStorage.getItem('creds_xacobeo_admin_v1')) {
-    localStorage.setItem('cached_credentials', JSON.stringify({ user: 'xacobeo', pass: 'admin' }));
-    localStorage.setItem('creds_xacobeo_admin_v1', '1');
-  }
-  localStorage.setItem('localMode', 'true');
   googleAccessToken = localStorage.getItem('google_access_token');
   if (googleAccessToken === 'null' || googleAccessToken === 'undefined' || googleAccessToken === '') googleAccessToken = null;
   const tokenTime = localStorage.getItem('google_access_token_time');
   if (tokenTime && (Date.now() - parseInt(tokenTime)) > 50 * 60 * 1000) {
-      googleAccessToken = null;
+    googleAccessToken = null;
   }
-} catch(e) {}
-let authPromise = new Promise((resolve) => {
+} catch (e) {}
+
+function acceptAuthUser(user) {
+  const allowed = !!(user && user.emailVerified && isAllowedEmail(user.email));
+  if (user && !allowed) {
+    window.currentAuthUser = null;
+    signOut(auth).catch(() => {});
+    return null;
+  }
+  window.currentAuthUser = allowed ? user : null;
+  return window.currentAuthUser;
+}
+
+const authPromise = new Promise((resolve) => {
   onAuthStateChanged(auth, (user) => {
     authResolved = true;
-    resolve(user);
+    resolve(acceptAuthUser(user));
   });
 });
+window.whenAuthReady = authPromise;
+window.firebaseAuth = auth;
+window.madridToday = madridDates.madridToday;
+window.madridTimeHHMM = madridDates.madridTimeHHMM;
+window.madridHour = madridDates.madridHour;
+window.addCalendarDays = madridDates.addCalendarDays;
+window.eachCalendarDate = madridDates.eachCalendarDate;
+window.madridDateString = madridDates.madridDateString;
 
 const ensureAuth = async () => {
-  if (!authResolved) {
-    await authPromise;
+  if (!authResolved) await authPromise;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !isAllowedEmail(user.email)) {
+    throw new Error('Tes que entrar cunha conta de Google autorizada.');
   }
 };
+
+async function signInWithGoogle({ mailbox = false } = {}) {
+  const result = await signInWithPopup(auth, mailbox ? mailboxProvider : loginProvider);
+  const user = acceptAuthUser(result.user);
+  if (!user) {
+    throw new Error('Este correo non ten acceso. Pídelle á dirección que o engada á lista de correos permitidos.');
+  }
+  if (mailbox) {
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (credential && credential.accessToken) {
+      googleAccessToken = credential.accessToken;
+      try {
+        localStorage.setItem('google_access_token', googleAccessToken);
+        localStorage.setItem('google_access_token_time', Date.now().toString());
+      } catch (e) {}
+    }
+  }
+  return user;
+}
 
 const OperationType = {
   CREATE: 'create',
@@ -97,14 +141,101 @@ const getTenantPrefix = () => {
   let estId = 'default';
   try {
     estId = localStorage.getItem('currentEstablishmentId') || 'default';
-  } catch(e) {}
+  } catch (e) {}
   if (estId !== 'default') {
     return `establishments/${estId}/`;
   }
   return '';
 };
 
-let localMode = true;
+function dayDocRef(prefix, date) {
+  return doc(db, prefix ? `${prefix}dailyData` : 'dailyData', date);
+}
+
+function rememberSnapshot(prefix, date, rooms) {
+  _loadedSnapshots[`${prefix}|${date}`] = JSON.parse(JSON.stringify(rooms || []));
+}
+
+function storeDayCache(prefix, date, rooms) {
+  const copy = JSON.parse(JSON.stringify(rooms || []));
+  _memDailyCache[`${prefix}|${date}`] = copy;
+  _loadedSnapshots[`${prefix}|${date}`] = JSON.parse(JSON.stringify(copy));
+  return copy;
+}
+
+function ensureDaySkeleton(rooms, baseRooms) {
+  (baseRooms || []).forEach(base => {
+    if (base.type === 'hostel') {
+      for (let j = 1; j <= (base.totalBeds || 16); j++) {
+        const literaNum = Math.ceil(j / 2);
+        const isTop = (j % 2 === 0);
+        const bedCode = `${literaNum}${isTop ? 'A' : 'B'}`;
+        const bedObjId = `${base.id}_${bedCode}`;
+        if (!rooms.find(d => d.id === bedObjId)) {
+          rooms.push({
+            id: bedObjId, baseId: base.id, number: base.number, bedId: bedCode, roomName: base.roomName, type: 'bed', bedCode: bedCode, status: 'free', price: base.bedPrice || 15,
+            clientName: '', guests: 1, agency: '', checkIn: '', checkOut: '', paidCash: 0, paidCard: 0, paidAgency: 0, paidTransfer: 0, accountSettled: false, observations: '', cleaningStatus: 'clean', groupId: '',
+            services: { breakfast: {qty:0, price:0}, dinner: {qty:0, price:0}, picnic: {qty:0, price:0}, halfBoard: {qty:0, price:0}, fullBoard: {qty:0, price:0}, laundry: {active:false, price:0}, mochilas: {qty:0, price:0}, outros: {qty:0, price:0}, parking: false, taxi: false }
+          });
+        }
+      }
+    } else if (!rooms.find(d => d.id === base.id)) {
+      rooms.push({
+        id: base.id, baseId: base.id, number: base.number, roomName: base.roomName, type: base.type, status: 'free', price: 0,
+        clientName: '', guests: 1, agency: '', checkIn: '', checkOut: '', paidCash: 0, paidCard: 0, paidAgency: 0, paidTransfer: 0, accountSettled: false, observations: '', cleaningStatus: 'clean', groupId: '',
+        services: { breakfast: {qty:0, price:0}, dinner: {qty:0, price:0}, picnic: {qty:0, price:0}, halfBoard: {qty:0, price:0}, fullBoard: {qty:0, price:0}, laundry: {active:false, price:0}, mochilas: {qty:0, price:0}, outros: {qty:0, price:0}, parking: false, taxi: false },
+        features: base.features || [], bedConfig: base.bedConfig, zoneColor: base.zoneColor
+      });
+    }
+  });
+  return rooms;
+}
+
+async function loadBaseRooms(prefix) {
+  const cacheKey = `|${prefix}`;
+  let baseRooms = (_memConfigCache[cacheKey] && _memConfigCache[cacheKey].config && _memConfigCache[cacheKey].config.baseRooms) || [];
+  if (baseRooms.length === 0) {
+    const cfgDoc = await getDoc(doc(db, prefix ? prefix.replace(/\/$/, '') : 'config', prefix ? 'config/main' : 'main'));
+    if (cfgDoc.exists()) baseRooms = cfgDoc.data().baseRooms || [];
+  }
+  return baseRooms;
+}
+
+async function writeDayRooms(date, incomingRooms, replace) {
+  await ensureAuth();
+  const prefix = getTenantPrefix();
+  const key = `${prefix}|${date}`;
+  if (!replace && !Object.prototype.hasOwnProperty.call(_loadedSnapshots, key)) {
+    throw new Error('Non se cargou este día dende a base de datos. Recarga a páxina antes de gardar, para non borrar reservas.');
+  }
+  const base = Object.prototype.hasOwnProperty.call(_loadedSnapshots, key) ? _loadedSnapshots[key] : null;
+  const ref = dayDocRef(prefix, date);
+  const merged = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const serverRooms = snap.exists() && Array.isArray(snap.data().rooms) ? snap.data().rooms : [];
+    const next = (replace || !snap.exists()) ? incomingRooms : mergeDayRooms(serverRooms, incomingRooms, base);
+    tx.set(ref, { rooms: next });
+    return next;
+  });
+  return storeDayCache(prefix, date, merged);
+}
+
+async function patchDayRooms(date, mutator) {
+  await ensureAuth();
+  const prefix = getTenantPrefix();
+  const ref = dayDocRef(prefix, date);
+  const outcome = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const rooms = snap.exists() && Array.isArray(snap.data().rooms) ? JSON.parse(JSON.stringify(snap.data().rooms)) : [];
+    const next = mutator(rooms);
+    if (next === false) return { wrote: false, rooms };
+    const finalRooms = next || rooms;
+    tx.set(ref, { rooms: finalRooms });
+    return { wrote: true, rooms: finalRooms };
+  });
+  if (outcome.wrote) storeDayCache(prefix, date, outcome.rooms);
+  return outcome.rooms;
+}
 
 export const firebaseBackend = {
   validarQR: async (date, qrId, type, qty, user) => {
@@ -148,87 +279,17 @@ export const firebaseBackend = {
   },
 
   getGoogleAccessToken: () => googleAccessToken,
-  doEmailLogin: async (email, password) => {
-    try {
-      const lowerEmail = (email || '').trim().toLowerCase();
-      const inputUser = lowerEmail.replace(/@xacobeo\.com$/, '');
-      const cleanPass = (password || '').trim();
-
-      // 1. Check live config/main in Firestore first so password changes take effect immediately
-      let config = null;
-      try {
-        const configDoc = await getDoc(doc(db, "config", "main"));
-        config = configDoc.exists() ? configDoc.data() : null;
-      } catch (dbErr) {
-        console.warn("Could not fetch config/main for credentials check", dbErr);
-      }
-
-      if (config && config.credentials && config.credentials.user && config.credentials.pass) {
-        const cfgUser = String(config.credentials.user).trim().toLowerCase().replace(/@xacobeo\.com$/, '');
-        const cfgPass = String(config.credentials.pass).trim();
-        if ((inputUser === cfgUser || lowerEmail === cfgUser) && (password === config.credentials.pass || cleanPass === cfgPass)) {
-          try {
-            localStorage.setItem('cached_credentials', JSON.stringify(config.credentials));
-            localStorage.setItem('localMode', 'true');
-          } catch (e) {}
-          localMode = true;
-          return { uid: 'local', email: email };
-        }
-      }
-
-      // 2. Check cached credentials from localStorage
-      try {
-        const cachedCredsStr = localStorage.getItem('cached_credentials');
-        if (cachedCredsStr) {
-          const cachedCreds = JSON.parse(cachedCredsStr);
-          if (cachedCreds && cachedCreds.user && cachedCreds.pass) {
-            const cUser = String(cachedCreds.user).trim().toLowerCase().replace(/@xacobeo\.com$/, '');
-            const cPass = String(cachedCreds.pass).trim();
-            if ((inputUser === cUser || lowerEmail === cUser) && (password === cachedCreds.pass || cleanPass === cPass)) {
-              localMode = true;
-              return { uid: 'local', email: email };
-            }
-          }
-        }
-      } catch (cacheErr) {}
-
-      // 3. Built-in fallback credentials (xacobeo / admin)
-      if ((inputUser === 'xacobeo' && cleanPass === 'admin') ||
-          (inputUser === 'admin' && cleanPass === 'admin') ||
-          (lowerEmail === 'complexoxacobeo@gmail.com' && cleanPass === 'admin')) {
-        localMode = true;
-        try { localStorage.setItem('localMode', 'true'); } catch(e) {}
-        return { uid: 'local', email: email };
-      }
-
-      throw new Error("Credenciais incorrectas");
-    } catch(e) {
-      throw e;
-    }
+  doEmailLogin: async () => {
+    throw new Error('O acceso con contrasinal xa non está dispoñible. Entra con Google.');
   },
-  saveCredentials: async (newUser, newPass) => {
-    const cleanUser = String(newUser || 'xacobeo').trim();
-    const cleanPass = String(newPass || 'admin').trim();
-    const creds = { user: cleanUser, pass: cleanPass, calendarId: '' };
-    try {
-      localStorage.setItem('cached_credentials', JSON.stringify(creds));
-    } catch(e) {}
-    await ensureAuth();
-    await Promise.all([
-      setDoc(doc(db, "config", "main"), { credentials: creds }, { merge: true }),
-      setDoc(doc(db, "establishments/est_1784370423693/config", "main"), { credentials: creds }, { merge: true }).catch(() => {})
-    ]);
-    _memConfigCache = {};
-    _memConfigTime = 0;
-    return { success: true, credentials: creds };
+  saveCredentials: async () => {
+    throw new Error('Os contrasinais xa non se gardan. O acceso é coa conta de Google autorizada.');
   },
-  doEmailRegister: async (email, password) => {
-    const cleanUser = String(email || 'xacobeo').trim().replace(/@xacobeo\.com$/i, '');
-    const cleanPass = String(password || 'admin').trim();
-    await firebaseBackend.saveCredentials(cleanUser, cleanPass);
-    return { uid: 'local', email };
+  doEmailRegister: async () => {
+    throw new Error('O acceso con contrasinal xa non está dispoñible. Entra con Google.');
   },
   getInitialData: async (date) => {
+
     try {
       const rootPrefix = '';
       const prefix = getTenantPrefix();
@@ -261,7 +322,24 @@ export const firebaseBackend = {
 
           [rootConfigDoc, configDoc, dayDoc] = await Promise.all([rootConfigReq, configReq, dayReq]);
 
-          rootConfig = rootConfigDoc.exists() ? rootConfigDoc.data() : {};
+          const rawRoot = rootConfigDoc.exists() ? rootConfigDoc.data() : {};
+          if (rawRoot.credentials && rawRoot.credentials.pass) {
+            const calendarId = rawRoot.credentials.calendarId || '';
+            setDoc(doc(db, 'config', 'main'), { credentials: { calendarId } }, { merge: true })
+              .catch((err) => console.warn('Non se puido retirar o contrasinal gardado:', err && err.message ? err.message : err));
+          }
+          rootConfig = rawRoot;
+          if (rootConfig.credentials) {
+            rootConfig.credentials = { calendarId: rootConfig.credentials.calendarId || '' };
+          }
+          if (configDoc && configDoc.exists() && configDoc.id && configDoc.ref && configDoc.ref.path !== 'config/main') {
+            const rawCfg = configDoc.data();
+            if (rawCfg.credentials && rawCfg.credentials.pass) {
+              const calendarId = rawCfg.credentials.calendarId || '';
+              setDoc(configDoc.ref, { credentials: { calendarId } }, { merge: true })
+                .catch((err) => console.warn('Non se puido retirar o contrasinal do establecemento:', err && err.message ? err.message : err));
+            }
+          }
           const defaultEsts = [
             { name: 'Complexo Xacobeo', id: 'default' },
             { name: 'Hotel', id: 'est_1784370423693' }
@@ -274,14 +352,8 @@ export const firebaseBackend = {
           if (config) {
             config.userEstablishments = userEstablishments;
             config.empregados = rootConfig.empregados || config.empregados || [];
-            if (rootConfig.credentials) {
-              config.credentials = rootConfig.credentials;
-            }
-            if (config.credentials) {
-              try {
-                localStorage.setItem('cached_credentials', JSON.stringify(config.credentials));
-              } catch (e) {}
-            }
+            const calendarId = (config.credentials && config.credentials.calendarId) || (rootConfig.credentials && rootConfig.credentials.calendarId) || '';
+            config.credentials = { calendarId };
             if (rootConfig.agencies) {
                 config.agencies = rootConfig.agencies;
             }
@@ -293,6 +365,8 @@ export const firebaseBackend = {
         dayDocExists = !!(dayDoc && dayDoc.exists());
         dayData = dayDocExists ? dayDoc.data().rooms : null;
       } catch(fsErr) {
+        const authMsg = String(fsErr && fsErr.message || '');
+        if (authMsg.includes('Google autorizada') || authMsg.includes('non ten acceso')) throw fsErr;
         firestoreFailed = true;
         console.warn("Firestore getDoc aviso (cota/conexión):", fsErr.message);
       }
@@ -309,7 +383,7 @@ export const firebaseBackend = {
               { name: 'Complexo Xacobeo', id: 'default' },
               { name: 'Hotel', id: 'est_1784370423693' }
             ],
-            credentials: { user: 'xacobeo', pass: 'admin' },
+            credentials: { calendarId: '' },
             extrasPrices: {},
             pushConfig: {}
           };
@@ -326,7 +400,7 @@ export const firebaseBackend = {
           if (oldDayDoc.exists() && Array.isArray(oldDayDoc.data().rooms)) {
             dayData = oldDayDoc.data().rooms;
             _memDailyCache[memDayKey] = JSON.parse(JSON.stringify(dayData));
-            setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date), { rooms: dayData }).catch(() => {});
+            setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date), { rooms: dayData }).catch((err) => { console.warn("Non se puido copiar o día dende a base antiga:", err && err.message ? err.message : err); });
           }
         } catch (oldErr) {
           if (oldErr && (oldErr.code === 'resource-exhausted' || String(oldErr.message).includes('Quota'))) {
@@ -336,6 +410,9 @@ export const firebaseBackend = {
       }
 
       if (!dayData) dayData = [];
+      if (!firestoreFailed) {
+        rememberSnapshot(prefix, date, Array.isArray(dayData) ? dayData : []);
+      }
 
       if (Array.isArray(dayData)) {
           dayData.forEach(r => {
@@ -347,529 +424,299 @@ export const firebaseBackend = {
       return { config, dayData, firestoreFailed };
 
     } catch(e) {
+      const authMsg = String(e && e.message || '');
+      if (authMsg.includes('Google autorizada') || authMsg.includes('non ten acceso')) throw e;
       console.error("Erro en getInitialData:", e);
       return { config: { baseRooms: [], agencies: [] }, dayData: [], firestoreFailed: true };
     }
   },
-  saveDayData: async (date, json) => {
-    try {
-      const prefix = getTenantPrefix();
-      const parsedRooms = JSON.parse(json);
-      _memDailyCache[`${prefix}|${date}`] = parsedRooms;
-
-      try {
-        await ensureAuth();
-        await setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date), { rooms: parsedRooms });
-      } catch(fsErr) {
-        console.warn("Firestore setDoc aviso:", fsErr.message);
-      }
-      return true;
-    } catch(e) {
-      console.warn("saveDayData aviso:", e);
-      return true;
-    }
+  saveDayData: async (date, json, mode) => {
+    const parsedRooms = JSON.parse(json);
+    await writeDayRooms(date, parsedRooms, mode === 'replace');
+    return true;
   },
   propagarReserva: async (inD, outD, bedIds, updatedRooms, checkInDateStr) => {
-    try {
-      const prefix = getTenantPrefix();
-      const startDate = new Date(inD);
-      const endDate = new Date(outD);
-      
-      let curr = new Date(startDate);
-      curr.setHours(12,0,0,0);
-      let end = new Date(endDate);
-      end.setHours(12,0,0,0);
-      
-      const dates = [];
-      while (curr < end) {
-        dates.push(curr.toISOString().split('T')[0]);
-        curr.setDate(curr.getDate() + 1);
-      }
+    const prefix = getTenantPrefix();
+    const start = String(inD || '').slice(0, 10);
+    const end = String(outD || '').slice(0, 10);
+    let dates = [];
+    if (start && end && end > start) dates = eachCalendarDate(start, addCalendarDays(end, -1));
+    if (checkInDateStr) dates = dates.filter(d => d !== String(checkInDateStr).slice(0, 10));
+    if (!dates.length) return true;
 
-      await ensureAuth();
-      const cacheKey = `|${prefix}`;
-      let baseRooms = (_memConfigCache[cacheKey] && _memConfigCache[cacheKey].config && _memConfigCache[cacheKey].config.baseRooms) || [];
-      if (baseRooms.length === 0) {
-        try {
-          const cfgDoc = await getDoc(doc(db, prefix ? prefix.replace(/\/$/, '') : "config", prefix ? "config/main" : "main"));
-          if (cfgDoc.exists()) baseRooms = cfgDoc.data().baseRooms || [];
-        } catch(e) {}
-      }
-
-      for (const dStr of dates) {
-        // Se dStr xa é checkInDateStr e xa foi gardado por saveDayData en memoria, non sobrescribir o día completo con datos parciais
-        if (checkInDateStr && dStr === checkInDateStr && _memDailyCache[`${prefix}|${dStr}`] && _memDailyCache[`${prefix}|${dStr}`].length > 0) {
-          continue;
-        }
-
-        let rooms = [];
-        try {
-          const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", dStr);
-          const dayDoc = await getDoc(dayRef);
-          if (dayDoc.exists() && Array.isArray(dayDoc.data().rooms)) {
-            rooms = dayDoc.data().rooms;
-          }
-        } catch(e) {
-          if (_memDailyCache[`${prefix}|${dStr}`]) {
-            rooms = JSON.parse(JSON.stringify(_memDailyCache[`${prefix}|${dStr}`]));
-          }
-        }
-
-        // Garantir estrutura completa de baseRooms se o día era novo ou incompleto
-        baseRooms.forEach(base => {
-          if (base.type === 'hostel') {
-            for (let j = 1; j <= (base.totalBeds || 16); j++) {
-              let literaNum = Math.ceil(j / 2);
-              let isTop = (j % 2 === 0);
-              let bedCode = `${literaNum}${isTop ? 'A' : 'B'}`;
-              let bedObjId = `${base.id}_${bedCode}`;
-              if (!rooms.find(d => d.id === bedObjId)) {
-                rooms.push({
-                  id: bedObjId, baseId: base.id, number: base.number, bedId: bedCode, roomName: base.roomName, type: 'bed', bedCode: bedCode, status: 'free', price: base.bedPrice || 15,
-                  clientName: '', guests: 1, agency: '', checkIn: '', checkOut: '', paidCash: 0, paidCard: 0, paidAgency: 0, paidTransfer: 0, accountSettled: false, observations: '', cleaningStatus: 'clean', groupId: '',
-                  services: { breakfast: {qty:0, price:0}, dinner: {qty:0, price:0}, picnic: {qty:0, price:0}, halfBoard: {qty:0, price:0}, fullBoard: {qty:0, price:0}, laundry: {active:false, price:0}, mochilas: {qty:0, price:0}, outros: {qty:0, price:0}, parking: false, taxi: false }
-                });
-              }
-            }
-          } else {
-            if (!rooms.find(d => d.id === base.id)) {
-              rooms.push({
-                id: base.id, baseId: base.id, number: base.number, roomName: base.roomName, type: base.type, status: 'free', price: 0,
-                clientName: '', guests: 1, agency: '', checkIn: '', checkOut: '', paidCash: 0, paidCard: 0, paidAgency: 0, paidTransfer: 0, accountSettled: false, observations: '', cleaningStatus: 'clean', groupId: '',
-                services: { breakfast: {qty:0, price:0}, dinner: {qty:0, price:0}, picnic: {qty:0, price:0}, halfBoard: {qty:0, price:0}, fullBoard: {qty:0, price:0}, laundry: {active:false, price:0}, mochilas: {qty:0, price:0}, outros: {qty:0, price:0}, parking: false, taxi: false },
-                features: base.features || [], bedConfig: base.bedConfig, zoneColor: base.zoneColor
-              });
-            }
-          }
+    await ensureAuth();
+    const baseRooms = await loadBaseRooms(prefix);
+    for (const dStr of dates) {
+      await patchDayRooms(dStr, (rooms) => {
+        ensureDaySkeleton(rooms, baseRooms);
+        (updatedRooms || []).forEach(ur => {
+          const copy = JSON.parse(JSON.stringify(ur));
+          const idx = rooms.findIndex(r => r.id === copy.id);
+          if (idx !== -1) rooms[idx] = copy;
+          else rooms.push(copy);
         });
-
-        updatedRooms.forEach(ur => {
-          const idx = rooms.findIndex(r => r.id === ur.id);
-          if (idx !== -1) {
-            rooms[idx] = JSON.parse(JSON.stringify(ur));
-          } else {
-            rooms.push(JSON.parse(JSON.stringify(ur)));
-          }
-        });
-
-        _memDailyCache[`${prefix}|${dStr}`] = rooms;
-
-        try {
-          const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", dStr);
-          await setDoc(dayRef, { rooms: rooms });
-        } catch(fsErr) {
-          console.warn("Firestore propagarReserva aviso para data " + dStr + ":", fsErr.message);
-        }
-      }
-      return true;
-    } catch(e) {
-      console.warn("propagarReserva aviso:", e);
-      return true;
+        return rooms;
+      });
     }
+    return true;
   },
   saveAppConfig: async (json) => {
-    try {
-      const data = JSON.parse(json);
-      const prefix = getTenantPrefix();
-      try {
-        if (data.credentials) {
-          localStorage.setItem('cached_credentials', JSON.stringify(data.credentials));
-        }
-      } catch (e) {}
-
-      try {
-        await ensureAuth();
-        if (data.userEstablishments || data.agencies || data.credentials) {
-          const updates = {};
-          if (data.userEstablishments) updates.establishments = data.userEstablishments;
-          if (data.agencies) updates.agencies = data.agencies;
-          if (data.empregados) updates.empregados = data.empregados;
-          if (data.credentials) updates.credentials = data.credentials;
-          await setDoc(doc(db, "config", "main"), updates, { merge: true });
-        }
-
-        await setDoc(doc(db, prefix ? prefix.replace(/\/$/, '') : "config", prefix ? "config/main" : "main"), data);
-        _memConfigCache = {};
-        _memConfigTime = 0;
-      } catch(fsErr) {
-        console.warn("Firestore saveAppConfig aviso:", fsErr.message);
-      }
-      return true;
-    } catch(e) {
-      console.warn("saveAppConfig aviso:", e);
-      return true;
+    const data = JSON.parse(json);
+    if (data.credentials) {
+      data.credentials = { calendarId: data.credentials.calendarId || '' };
+    } else {
+      delete data.credentials;
     }
+    const prefix = getTenantPrefix();
+    await ensureAuth();
+    if (data.userEstablishments || data.agencies || data.empregados || data.credentials) {
+      const updates = {};
+      if (data.userEstablishments) updates.establishments = data.userEstablishments;
+      if (data.agencies) updates.agencies = data.agencies;
+      if (data.empregados) updates.empregados = data.empregados;
+      if (data.credentials) updates.credentials = data.credentials;
+      await setDoc(doc(db, 'config', 'main'), updates, { merge: true });
+    }
+    await setDoc(doc(db, prefix ? prefix.replace(/\/$/, '') : 'config', prefix ? 'config/main' : 'main'), data);
+    _memConfigCache = {};
+    _memConfigTime = 0;
+    return true;
   },
-  
-  
-    forceUpdateIcalName: async (uid, checkIn, noches, clientName, phone, email, agency) => {
-    try {
-        const prefix = getTenantPrefix();
-        const dates = [];
-        const startDate = new Date(checkIn);
-        for (let i = 0; i < noches; i++) {
-            let d = new Date(startDate);
-            d.setDate(d.getDate() + i);
-            dates.push(d.toISOString().split('T')[0]);
+  forceUpdateIcalName: async (uid, checkIn, noches, clientName, phone, email, agency) => {
+    const start = String(checkIn || '').slice(0, 10);
+    const count = Number(noches) || 0;
+    if (!start || count <= 0) throw new Error('Datas de reserva non válidas.');
+    const dates = eachCalendarDate(start, addCalendarDays(start, count - 1));
+    for (const date of dates) {
+      await patchDayRooms(date, (dia) => {
+        let modified = false;
+        for (const room of dia) {
+          if (room.icalUid === uid && (room.status === 'reserved' || room.status === 'occupied')) {
+            if (clientName) room.clientName = clientName;
+            if (phone) room.clientPhone = phone;
+            if (email) room.clientEmail = email;
+            if (agency) room.agency = agency;
+            modified = true;
+          }
         }
-        for (const date of dates) {
-            let dia = _memDailyCache[`${prefix}|${date}`] ? JSON.parse(JSON.stringify(_memDailyCache[`${prefix}|${date}`])) : [];
-
-            try {
-              await ensureAuth();
-              const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", date);
-              const dayDoc = await getDoc(dayRef);
-              if (dayDoc.exists()) dia = dayDoc.data().rooms || dia;
-            } catch(e) {}
-
-            if (dia && dia.length > 0) {
-                let modified = false;
-                for (let i = 0; i < dia.length; i++) {
-                    let room = dia[i];
-                    if (room.icalUid === uid && (room.status === 'reserved' || room.status === 'occupied')) {
-                        if (clientName) room.clientName = clientName;
-                        if (phone) room.clientPhone = phone;
-                        if (email) room.clientEmail = email;
-                        if (agency) room.agency = agency;
-                        modified = true;
-                    }
-                }
-                if (modified) {
-                    _memDailyCache[`${prefix}|${date}`] = dia;
-                    try {
-                        await ensureAuth();
-                        const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", date);
-                        await setDoc(dayRef, { rooms: dia });
-                    } catch(fsErr) {
-                        console.warn("Firestore forceUpdateIcalName aviso:", fsErr.message);
-                    }
-                }
-            }
-        }
-        return { success: true };
-    } catch (e) {
-        console.warn("forceUpdateIcalName aviso:", e);
-        return { success: true };
+        return modified ? dia : false;
+      });
     }
+    return { success: true };
   },
   freeIcalReservation: async (uid, checkIn, noches, targetBaseId, oldClientName) => {
-    try {
-      const prefix = getTenantPrefix();
-      const dates = [];
-      const startDate = new Date(checkIn);
-      for (let i = 0; i < noches; i++) {
-          let d = new Date(startDate);
-          d.setDate(d.getDate() + i);
-          dates.push(d.toISOString().split('T')[0]);
-      }
-      for (const date of dates) {
-          let dia = _memDailyCache[`${prefix}|${date}`] ? JSON.parse(JSON.stringify(_memDailyCache[`${prefix}|${date}`])) : [];
-
-          try {
-            await ensureAuth();
-            const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", date);
-            const dayDoc = await getDoc(dayRef);
-            if (dayDoc.exists()) dia = dayDoc.data().rooms || dia;
-          } catch(e) {}
-
-          if (dia && dia.length > 0) {
-              let modified = false;
-              for (let i = 0; i < dia.length; i++) {
-                  let room = dia[i];
-                  
-                  let matchUid = (uid && room.icalUid === uid);
-                  let matchFallback = (targetBaseId && room.id === targetBaseId && (room.status === 'reserved' || room.status === 'occupied') && (!oldClientName || room.clientName === oldClientName));
-                  
-                  if (matchUid || matchFallback) {
-                      room.status = 'free';
-                      room.clientName = '';
-                      room.clientEmail = '';
-                      room.clientPhone = '';
-                      room.agency = '';
-                      room.price = room.type === 'bed' ? 15 : 0; 
-                      room.paidAgency = 0;
-                      room.icalUid = '';
-                      room.groupId = '';
-                      modified = true;
-                  }
-              }
-              if (modified) {
-                  _memDailyCache[`${prefix}|${date}`] = dia;
-                  try {
-                      await ensureAuth();
-                      const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", date);
-                      await setDoc(dayRef, { rooms: dia });
-                  } catch(fsErr) {
-                      console.warn("Firestore freeIcalReservation aviso:", fsErr.message);
-                  }
-              }
+    const start = String(checkIn || '').slice(0, 10);
+    const count = Number(noches) || 0;
+    if (!start || count <= 0) throw new Error('Datas de reserva non válidas.');
+    const dates = eachCalendarDate(start, addCalendarDays(start, count - 1));
+    for (const date of dates) {
+      await patchDayRooms(date, (dia) => {
+        let modified = false;
+        for (const room of dia) {
+          const matchUid = uid && room.icalUid === uid;
+          const matchFallback = targetBaseId && room.id === targetBaseId && (room.status === 'reserved' || room.status === 'occupied') && (!oldClientName || room.clientName === oldClientName);
+          if (matchUid || matchFallback) {
+            room.status = 'free';
+            room.clientName = '';
+            room.clientEmail = '';
+            room.clientPhone = '';
+            room.agency = '';
+            room.price = room.type === 'bed' ? 15 : 0;
+            room.paidAgency = 0;
+            room.icalUid = '';
+            room.groupId = '';
+            modified = true;
           }
-      }
-      return { success: true };
-    } catch (e) {
-      console.warn("freeIcalReservation aviso:", e);
-      return { success: true };
+        }
+        return modified ? dia : false;
+      });
     }
+    return { success: true };
   },
-
   autoAssignReservation: async (resObj) => {
     try {
-      if (!googleAccessToken && !resObj.isIcal) return { error: true, message: "NOT_LOGGED_IN_GOOGLE" };
+      if (!googleAccessToken && !resObj.isIcal) return { error: true, message: 'NOT_LOGGED_IN_GOOGLE' };
       const prefix = getTenantPrefix();
-
       if (!resObj.checkIn || !resObj.noches || resObj.noches <= 0) {
-          return { error: true, message: "Datas de reserva non válidas." };
+        return { error: true, message: 'Datas de reserva non válidas.' };
       }
+      const checkIn = String(resObj.checkIn).slice(0, 10);
+      const dates = eachCalendarDate(checkIn, addCalendarDays(checkIn, Number(resObj.noches) - 1));
+      if (!dates.length) return { error: true, message: 'Datas de reserva non válidas.' };
+      const checkOut = addCalendarDays(checkIn, Number(resObj.noches));
 
-      const inD = new Date(resObj.checkIn);
-      const outD = new Date(resObj.checkIn);
-      outD.setDate(outD.getDate() + resObj.noches);
-
-      const configDoc = await getDoc(doc(db, prefix ? prefix.replace(/\/$/, '') : "config", prefix ? "config/main" : "main"));
-      const config = configDoc.exists() ? configDoc.data() : { baseRooms: [] };
-      const baseRooms = config.baseRooms || [];
-
+      await ensureAuth();
+      const baseRooms = await loadBaseRooms(prefix);
       let isAlbergue = resObj.roomInfo && resObj.roomInfo.toLowerCase().includes('albergue');
       let isHotel = resObj.establecimiento && resObj.establecimiento.toLowerCase().includes('hotel');
       if (!isAlbergue && !isHotel && resObj.roomInfo) {
-          isAlbergue = resObj.roomInfo.toLowerCase().includes('cama');
+        isAlbergue = resObj.roomInfo.toLowerCase().includes('cama');
       }
+      const reqPersonas = resObj.personas || 1;
+      const refs = dates.map(d => dayDocRef(prefix, d));
 
-      let reqPersonas = resObj.personas || 1;
+      const outcome = await runTransaction(db, async (tx) => {
+        const snaps = [];
+        for (const ref of refs) snaps.push(await tx.get(ref));
+        const daysData = snaps.map(s => (s.exists() && Array.isArray(s.data().rooms)) ? JSON.parse(JSON.stringify(s.data().rooms)) : []);
+        for (const dia of daysData) ensureDaySkeleton(dia, baseRooms);
 
-      let curr = new Date(inD);
-      curr.setHours(12,0,0,0);
-      let end = new Date(outD);
-      end.setHours(12,0,0,0);
-      const dates = [];
-      while (curr < end) {
-        dates.push(curr.toISOString().split('T')[0]);
-        curr.setDate(curr.getDate() + 1);
-      }
-
-      const dayDocs = [];
-      for (let i = 0; i < dates.length; i += 30) {
-          const chunk = dates.slice(i, i + 30);
-          const docs = await Promise.all(chunk.map(d => getDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", d))));
-          dayDocs.push(...docs);
-      }
-      let daysData = dayDocs.map(d => d.exists() ? d.data().rooms : []);
-      
-      for (let i = 0; i < daysData.length; i++) {
-         let dia = daysData[i];
-         baseRooms.forEach(base => {
-             if (base.type === 'hostel') {
-                 for (let j = 1; j <= (base.totalBeds || 16); j++) {
-                     let literaNum = Math.ceil(j / 2);
-                     let isTop = (j % 2 === 0);
-                     let bedCode = `${literaNum}${isTop ? 'A' : 'B'}`;
-                     let bedObjId = `${base.id}_${bedCode}`;
-                     if (!dia.find(d => d.id === bedObjId)) {
-                         dia.push({
-                             
-                                 id: bedObjId, baseId: base.id, number: base.number, bedId: bedCode, roomName: base.roomName, type: 'bed', bedCode: bedCode, status: 'free', price: base.bedPrice || 15,
-                                 clientName: '', guests: 1, agency: '', checkIn: '', checkOut: '', paidCash: 0, paidCard: 0, paidAgency: 0, paidTransfer: 0, accountSettled: false, observations: '', cleaningStatus: 'clean', groupId: '',
-                                 services: { breakfast: {qty:0, price:0}, dinner: {qty:0, price:0}, picnic: {qty:0, price:0}, halfBoard: {qty:0, price:0}, fullBoard: {qty:0, price:0}, laundry: {active:false, price:0}, mochilas: {qty:0, price:0}, outros: {qty:0, price:0}, parking: false, taxi: false }
-
-                         });
-                     }
-                 }
-             } else {
-                 if (!dia.find(d => d.id === base.id)) {
-                     dia.push({
-                         
-                                 id: base.id, baseId: base.id, number: base.number, roomName: base.roomName, type: base.type, status: 'free', price: 0,
-                                 clientName: '', guests: 1, agency: '', checkIn: '', checkOut: '', paidCash: 0, paidCard: 0, paidAgency: 0, paidTransfer: 0, accountSettled: false, observations: '', cleaningStatus: 'clean', groupId: '',
-                                 services: { breakfast: {qty:0, price:0}, dinner: {qty:0, price:0}, picnic: {qty:0, price:0}, halfBoard: {qty:0, price:0}, fullBoard: {qty:0, price:0}, laundry: {active:false, price:0}, mochilas: {qty:0, price:0}, outros: {qty:0, price:0}, parking: false, taxi: false },
-                                 features: base.features || [], bedConfig: base.bedConfig, zoneColor: base.zoneColor
-
-                     });
-                 }
-             }
-         });
-      }
-
-      let assignedIds = [];
-
-      if (resObj.targetBaseId) {
-          // It's a specific room/hostel assignment from iCal
-          let base = baseRooms.find(b => b.id === resObj.targetBaseId);
+        let assignedIds = [];
+        if (resObj.targetBaseId) {
+          const base = baseRooms.find(b => b.id === resObj.targetBaseId);
           if (base && base.type === 'hostel') {
-              let freeBedIds = [];
-              let allBedIds = daysData[0].filter(r => r.baseId === resObj.targetBaseId).map(r => r.id);
-              for (const bid of allBedIds) {
-                  let isFree = true;
-                  for (const dia of daysData) {
-                      let r = dia.find(d => d.id === bid);
-                      if (!r || r.status !== 'free') { isFree = false; break; }
-                  }
-                  if (isFree) freeBedIds.push(bid);
+            const freeBedIds = [];
+            const allBedIds = daysData[0].filter(r => r.baseId === resObj.targetBaseId).map(r => r.id);
+            for (const bid of allBedIds) {
+              let isFree = true;
+              for (const dia of daysData) {
+                const r = dia.find(d => d.id === bid);
+                if (!r || r.status !== 'free') { isFree = false; break; }
               }
-              if (freeBedIds.length < reqPersonas) {
-                  return { error: true, message: `Non hai ${reqPersonas} camas libres en albergue para estas datas.` };
-              }
-              assignedIds = freeBedIds.slice(0, reqPersonas);
+              if (isFree) freeBedIds.push(bid);
+            }
+            if (freeBedIds.length < reqPersonas) {
+              return { error: `Non hai ${reqPersonas} camas libres en albergue para estas datas.` };
+            }
+            assignedIds = freeBedIds.slice(0, reqPersonas);
           } else {
-              let isFree = true;
-              for (const dia of daysData) {
-                  let r = dia.find(d => d.id === resObj.targetBaseId);
-                  if (!r || r.status !== 'free') { isFree = false; break; }
-              }
-              if (isFree) {
-                  assignedIds = [resObj.targetBaseId];
-              } else {
-                  return { error: true, message: `Habitación ${resObj.targetBaseId} xa ocupada nesas datas.` };
-              }
+            let isFree = true;
+            for (const dia of daysData) {
+              const r = dia.find(d => d.id === resObj.targetBaseId);
+              if (!r || r.status !== 'free') { isFree = false; break; }
+            }
+            if (!isFree) return { error: `Habitación ${resObj.targetBaseId} xa ocupada nesas datas.` };
+            assignedIds = [resObj.targetBaseId];
           }
-      } else if (isAlbergue || reqPersonas > 4) {
-          let freeBedIds = [];
-          let allBedIds = daysData[0].filter(r => r.type === 'bed').map(r => r.id);
+        } else if (isAlbergue || reqPersonas > 4) {
+          const freeBedIds = [];
+          const allBedIds = daysData[0].filter(r => r.type === 'bed').map(r => r.id);
           for (const bid of allBedIds) {
-              let isFree = true;
-              for (const dia of daysData) {
-                  let r = dia.find(d => d.id === bid);
-                  if (!r || r.status !== 'free') { isFree = false; break; }
-              }
-              if (isFree) {
-                  freeBedIds.push(bid);
-              }
+            let isFree = true;
+            for (const dia of daysData) {
+              const r = dia.find(d => d.id === bid);
+              if (!r || r.status !== 'free') { isFree = false; break; }
+            }
+            if (isFree) freeBedIds.push(bid);
           }
           if (freeBedIds.length < reqPersonas) {
-              return { error: true, message: `Non hai ${reqPersonas} camas libres en albergue para estas datas.` };
+            return { error: `Non hai ${reqPersonas} camas libres en albergue para estas datas.` };
           }
           assignedIds = freeBedIds.slice(0, reqPersonas);
-      } else {
-          let freeRoomIds = [];
-          let allRoomIds = daysData[0].filter(r => r.type !== 'bed' && r.type !== 'hostel').map(r => r.id);
+        } else {
+          const freeRoomIds = [];
+          const allRoomIds = daysData[0].filter(r => r.type !== 'bed' && r.type !== 'hostel').map(r => r.id);
           for (const rid of allRoomIds) {
-              let isFree = true;
-              for (const dia of daysData) {
-                  let r = dia.find(d => d.id === rid);
-                  if (!r || r.status !== 'free') { isFree = false; break; }
-              }
-              if (isFree) {
-                  freeRoomIds.push(rid);
-              }
+            let isFree = true;
+            for (const dia of daysData) {
+              const r = dia.find(d => d.id === rid);
+              if (!r || r.status !== 'free') { isFree = false; break; }
+            }
+            if (isFree) freeRoomIds.push(rid);
           }
           if (freeRoomIds.length === 0) {
-              return { error: true, message: `Non hai habitacións privadas libres para estas datas.` };
+            return { error: 'Non hai habitacións privadas libres para estas datas.' };
           }
           assignedIds = [freeRoomIds[0]];
-      }
-
-      let isMulti = assignedIds.length > 1;
-      let commonGroupId = isMulti ? 'GRP-' + Date.now() : '';
-      let pPerBed = (resObj.total || 0) / assignedIds.length;
-      let agencyPerBed = (resObj.paidAgency || 0) / assignedIds.length;
-
-      for (let i = 0; i < dates.length; i++) {
-          let dia = daysData[i];
-          assignedIds.forEach(aid => {
-              let room = dia.find(d => d.id === aid);
-              if (room) {
-                  room.status = 'occupied';
-                  room.clientName = resObj.clientName || 'Reserva Automática';
-                  room.clientEmail = resObj.clientEmail || '';
-                  room.clientPhone = resObj.clientPhone || '';
-                  room.checkIn = resObj.checkIn;
-                  room.checkOut = outD.toISOString().split('T')[0];
-                  room.guests = isMulti || room.type === 'bed' ? 1 : reqPersonas;
-                  room.agency = resObj.agency || '';
-                  room.icalUid = resObj.uid || '';
-                  room.price = pPerBed;
-                  room.paidAgency = agencyPerBed;
-                  if (isMulti) room.groupId = commonGroupId;
-                  
-                  if (!room.services) room.services = {};
-                  ['breakfast', 'dinner', 'picnic', 'halfBoard', 'fullBoard', 'mochilas', 'outros'].forEach(s => {
-                      if (!room.services[s]) room.services[s] = {qty:0, price:0};
-                  });
-                  if (!room.services.laundry) room.services.laundry = {active:false, price:0};
-              }
-          });
-          _memDailyCache[`${prefix}|${dates[i]}`] = dia;
-          try {
-              await setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", dates[i]), { rooms: dia });
-          } catch(fsErr) {
-              console.warn("Firestore autoAssign setDoc aviso:", fsErr.message);
-          }
-      }
-
-      
-
-      return { success: true, assignedIds, dates };
-    } catch(e) { if (e && e.message !== "NOT_LOGGED_IN_GOOGLE" && (!e.message || (!e.message.includes("xa ocupada") && !e.message.includes("Non hai")))) console.error(e); throw e; }
-  },
-
-  autoCancelReservation: async (resObj) => {
-      try {
-        if (!googleAccessToken) return { error: true, message: "NOT_LOGGED_IN_GOOGLE" };
-        const prefix = getTenantPrefix();
-
-        if (!resObj.checkIn || !resObj.noches) {
-             return { error: true, message: "Datas de reserva non válidas para cancelar." };
         }
 
-        const inD = new Date(resObj.checkIn);
-        const outD = new Date(resObj.checkIn);
-        outD.setDate(outD.getDate() + resObj.noches);
-
-        let curr = new Date(inD);
-        curr.setHours(12,0,0,0);
-        let end = new Date(outD);
-        end.setHours(12,0,0,0);
-        const dates = [];
-        while (curr < end) {
-            dates.push(curr.toISOString().split('T')[0]);
-            curr.setDate(curr.getDate() + 1);
-        }
-
-        const dayDocs = await Promise.all(dates.map(d => getDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", d))));
-        let daysData = dayDocs.map(d => d.exists() ? d.data().rooms : []);
-
-        let canceledCount = 0;
+        const isMulti = assignedIds.length > 1;
+        const commonGroupId = isMulti ? 'GRP-' + Date.now() : '';
+        const pPerBed = (resObj.total || 0) / assignedIds.length;
+        const agencyPerBed = (resObj.paidAgency || 0) / assignedIds.length;
 
         for (let i = 0; i < dates.length; i++) {
-            let dia = daysData[i];
-            let modified = false;
-            dia.forEach(r => {
-                if (r.clientName && resObj.clientName && r.clientName.trim().toLowerCase() === resObj.clientName.trim().toLowerCase()) {
-                    r.status = 'free';
-                    r.clientName = '';
-                    r.clientEmail = '';
-                    r.checkIn = '';
-                    r.checkOut = '';
-                    r.agency = '';
-                    r.price = 0;
-                    r.paidAgency = 0;
-                    r.groupId = '';
-                    modified = true;
-                    canceledCount++;
-                }
+          const dia = daysData[i];
+          assignedIds.forEach(aid => {
+            const room = dia.find(d => d.id === aid);
+            if (!room) return;
+            room.status = 'occupied';
+            room.clientName = resObj.clientName || 'Reserva Automática';
+            room.clientEmail = resObj.clientEmail || '';
+            room.clientPhone = resObj.clientPhone || '';
+            room.checkIn = checkIn;
+            room.checkOut = checkOut;
+            room.guests = isMulti || room.type === 'bed' ? 1 : reqPersonas;
+            room.agency = resObj.agency || '';
+            room.icalUid = resObj.uid || '';
+            room.price = pPerBed;
+            room.paidAgency = agencyPerBed;
+            if (isMulti) room.groupId = commonGroupId;
+            if (!room.services) room.services = {};
+            ['breakfast', 'dinner', 'picnic', 'halfBoard', 'fullBoard', 'mochilas', 'outros'].forEach(s => {
+              if (!room.services[s]) room.services[s] = { qty: 0, price: 0 };
             });
-            if (modified) {
-                _memDailyCache[`${prefix}|${dates[i]}`] = dia;
-                try {
-                    await setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", dates[i]), { rooms: dia });
-                } catch(fsErr) {
-                    console.warn("Firestore autoCancel setDoc aviso:", fsErr.message);
-                }
+            if (!room.services.laundry) room.services.laundry = { active: false, price: 0 };
+          });
+          tx.set(refs[i], { rooms: dia });
+        }
+        return { assignedIds, daysData };
+      });
+
+      if (outcome && outcome.error) return { error: true, message: outcome.error };
+      dates.forEach((d, i) => storeDayCache(prefix, d, outcome.daysData[i]));
+      return { success: true, assignedIds: outcome.assignedIds, dates };
+    } catch (e) {
+      if (e && e.message !== 'NOT_LOGGED_IN_GOOGLE' && (!e.message || (!e.message.includes('xa ocupada') && !e.message.includes('Non hai')))) console.error(e);
+      throw e;
+    }
+  },
+  autoCancelReservation: async (resObj) => {
+    try {
+      if (!googleAccessToken) return { error: true, message: 'NOT_LOGGED_IN_GOOGLE' };
+      const prefix = getTenantPrefix();
+      if (!resObj.checkIn || !resObj.noches) {
+        return { error: true, message: 'Datas de reserva non válidas para cancelar.' };
+      }
+      const checkIn = String(resObj.checkIn).slice(0, 10);
+      const dates = eachCalendarDate(checkIn, addCalendarDays(checkIn, Number(resObj.noches) - 1));
+      if (!dates.length) return { error: true, message: 'Datas de reserva non válidas para cancelar.' };
+      await ensureAuth();
+      const refs = dates.map(d => dayDocRef(prefix, d));
+      const outcome = await runTransaction(db, async (tx) => {
+        const snaps = [];
+        for (const ref of refs) snaps.push(await tx.get(ref));
+        const daysData = snaps.map(s => (s.exists() && Array.isArray(s.data().rooms)) ? JSON.parse(JSON.stringify(s.data().rooms)) : []);
+        let canceledCount = 0;
+        const dirty = [];
+        for (let i = 0; i < dates.length; i++) {
+          let modified = false;
+          daysData[i].forEach(r => {
+            if (r.clientName && resObj.clientName && r.clientName.trim().toLowerCase() === resObj.clientName.trim().toLowerCase()) {
+              r.status = 'free';
+              r.clientName = '';
+              r.clientEmail = '';
+              r.checkIn = '';
+              r.checkOut = '';
+              r.agency = '';
+              r.price = 0;
+              r.paidAgency = 0;
+              r.groupId = '';
+              modified = true;
+              canceledCount += 1;
             }
+          });
+          dirty.push(modified);
+          if (modified) tx.set(refs[i], { rooms: daysData[i] });
         }
-
         if (canceledCount === 0) {
-            return { error: true, message: "Non se atoparon habitacións asociadas a este nome ("+resObj.clientName+") nas datas indicadas." };
+          return { error: 'Non se atoparon habitacións asociadas a este nome (' + resObj.clientName + ') nas datas indicadas.' };
         }
-
-        
-
-        return { success: true, canceledCount };
-      } catch(e) { if (e && e.message !== "NOT_LOGGED_IN_GOOGLE" && (!e.message || (!e.message.includes("xa ocupada") && !e.message.includes("Non hai")))) console.error(e); throw e; }
+        return { canceledCount, daysData, dirty };
+      });
+      if (outcome && outcome.error) return { error: true, message: outcome.error };
+      dates.forEach((d, i) => {
+        if (outcome.dirty[i]) storeDayCache(prefix, d, outcome.daysData[i]);
+      });
+      return { success: true, canceledCount: outcome.canceledCount };
+    } catch (e) {
+      if (e && e.message !== 'NOT_LOGGED_IN_GOOGLE' && (!e.message || (!e.message.includes('xa ocupada') && !e.message.includes('Non hai')))) console.error(e);
+      throw e;
+    }
   },
 
-  
-  
   fetchPendingReservationEmails: async () => {
+
     try {
       if (!googleAccessToken) throw new Error("Acceso a Gmail denegado. Pecha a sesión e volve entrar premendo o botón azul de \"Iniciar sesión con Google\".");
       const queryStr = encodeURIComponent('-in:spam -in:trash (reserva OR reservas OR disponibilidad OR availability OR booking OR habitación OR room)');
@@ -1100,25 +947,9 @@ obterIncidencias: async () => {
       return res;
     } catch(e) { console.error(e); return []; }
   },
-  doGoogleLogin: async () => {
-    try {
-      const result = await signInWithPopup(auth, provider);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
-      if (credential) {
-        googleAccessToken = credential.accessToken;
-        try {
-          localStorage.setItem('google_access_token', googleAccessToken);
-          localStorage.setItem('google_access_token_time', Date.now().toString());
-        } catch(e) {}
-      }
-      return result.user;
-    } catch (e) {
-      if (e && e.code !== 'auth/cancelled-popup-request' && e.code !== 'auth/popup-blocked') {
-        console.error(e);
-      }
-      throw e;
-    }
-  },
+  signInWithGoogle,
+  doGoogleLogin: () => signInWithGoogle({ mailbox: false }),
+  connectGoogleMailbox: () => signInWithGoogle({ mailbox: true }),
   subscribePmsChat: (onMessagesUpdate) => {
     try {
       if (_chatUnsubscribe) {
@@ -1252,9 +1083,9 @@ class GoogleScriptRun {
   getGoogleAccessToken() {
     return firebaseBackend.getGoogleAccessToken();
   }
-  async saveDayData(date, json) {
+  async saveDayData(date, json, mode) {
     try {
-      const res = await firebaseBackend.saveDayData(date, json);
+      const res = await firebaseBackend.saveDayData(date, json, mode);
       if (this._success) this._success(res);
     } catch(e) { console.error(e); if(this._failure) this._failure(e); }
   }
@@ -1383,4 +1214,5 @@ Object.defineProperty(window, 'google', {
 });
 
 window.firebaseBackend = firebaseBackend;
-window.doGoogleLogin = firebaseBackend.doGoogleLogin;
+window.doGoogleLogin = () => signInWithGoogle({ mailbox: false });
+window.connectGoogleMailbox = () => signInWithGoogle({ mailbox: true });

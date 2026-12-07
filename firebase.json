@@ -1,6 +1,12 @@
 {
-  "firestore": {
-    "database": "ai-studio-generated-7f348efa-1b24-4897-9746-18d7a6eacd36",
-    "rules": "firestore.rules"
-  }
+  "firestore": [
+    {
+      "database": "ai-studio-planningcomplexo-7f348efa-1b24-4897-9746-18d7a6eacd36",
+      "rules": "firestore.rules"
+    },
+    {
+      "database": "ai-studio-generated-7f348efa-1b24-4897-9746-18d7a6eacd36",
+      "rules": "firestore.rules"
+    }
+  ]
 }

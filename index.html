@@ -338,25 +338,11 @@
                 <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
             </div>
             <h2 class="text-2xl font-black text-slate-800  mb-1">Acceso ao Sistema</h2>
-            <p class="text-sm font-bold text-slate-900  mb-6">Complexo Xacobeo</p>
-            <input type="text" id="loginUser" placeholder="Usuario" class="w-full p-3 mb-3 border border-slate-300/50  rounded-xl font-bold bg-slate-50/50   outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition">
-            <div class="relative mb-6">
-                <input type="password" id="loginPass" placeholder="Contrasinal" class="w-full p-3 border border-slate-300/50  rounded-xl font-bold bg-slate-50/50   outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition pr-10" onkeypress="if(event.key === 'Enter') doLogin()">
-                <button type="button" onclick="togglePasswordVisibility('loginPass', this)" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-800 hover:text-slate-800  focus:outline-none">
-                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                </button>
-            </div>
-            <div class="flex flex-col gap-3">
-                <button onclick="doLogin()" class="w-full bg-slate-800  hover:bg-slate-900 text-white font-black py-3 rounded-xl shadow-lg transition transform hover:scale-105">Desbloquear Complexo Xacobeo</button>
-                <div class="flex items-center text-slate-800 my-1"><hr class="grow border-slate-200/50 "> <span class="px-3 text-xs font-bold uppercase tracking-wider">ou</span> <hr class="grow border-slate-200/50 "></div>
-                <button onclick="doGoogleLoginOnly()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-3 rounded-xl shadow-lg transition transform hover:scale-105 flex items-center justify-center gap-1.5 shrink-0">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24"><path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-                    Entrar con Google
-                </button>
-                <button type="button" onclick="openChangePasswordModal()" class="w-full bg-amber-500/90 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl shadow transition text-sm flex items-center justify-center gap-1.5 mt-1">
-                    <span>🔑</span> Cambiar Contrasinal
-                </button>
-            </div>
+            <p class="text-sm font-bold text-slate-900 mb-6">Entra coa conta de Google que a dirección teña autorizada.</p>
+            <button onclick="doGoogleLoginOnly()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-3 rounded-xl shadow-lg transition transform hover:scale-105 flex items-center justify-center gap-1.5 shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24"><path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+                Entrar con Google
+            </button>
             <p id="loginError" class="text-red-500 text-xs font-bold mt-4 opacity-0 transition-opacity">Credenciais incorrectas</p>
         </div>
     </div>
@@ -578,7 +564,7 @@
                         <span id="topChatLastPreview" class="hidden xl:inline-block max-w-[130px] truncate font-normal text-emerald-800 opacity-85"></span>
                         <span id="badgePmsChat" class="hidden bg-red-600 text-white rounded-full min-w-[18px] h-4 px-1 flex items-center justify-center text-[9px] font-black animate-bounce shadow">0</span>
                     </button>
-                    <button onclick="openChangePasswordModal()" class="text-[10px] bg-amber-100 text-amber-900 border border-amber-300 px-2 py-1 rounded font-bold hover:bg-amber-200 ml-1">🔑 Contrasinal</button>
+                    <button onclick="openChangePasswordModal()" class="text-[10px] bg-amber-100 text-amber-900 border border-amber-300 px-2 py-1 rounded font-bold hover:bg-amber-200 ml-1">🔑 Acceso</button>
                     <button onclick="lockSystem()" class="text-[10px] bg-slate-200 text-slate-800  px-2 py-1 rounded font-bold hover:bg-slate-300 ml-1">🔒 Saír</button>
                     <span id="saveStatus" class="hidden text-xs font-bold text-emerald-600 ml-2 animate-pulse">Gardado na BD ✔️</span>
                     
@@ -899,7 +885,7 @@
                 </button>
 
                 <button onclick="closeModal('mobileMoreSheet'); openChangePasswordModal();" class="w-full p-3 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-xl text-left font-bold text-xs flex items-center justify-between border border-amber-200">
-                    <span class="flex items-center gap-2"><span>🔑</span> Cambiar Contrasinal</span>
+                    <span class="flex items-center gap-2"><span>🔑</span> Acceso con Google</span>
                     <span class="text-amber-500">›</span>
                 </button>
 
@@ -1451,18 +1437,10 @@
                     </div>
 
                     <div class="bg-slate-50/50   p-5 rounded-2xl border border-slate-200/50 ">
-                        <h3 class="text-sm font-black text-slate-900  uppercase tracking-wider mb-4">🔐 Credenciais de Acceso (Login)</h3>
+                        <h3 class="text-sm font-black text-slate-900  uppercase tracking-wider mb-4">🔐 Acceso (Google)</h3>
                         <div><label class="block text-xs font-bold text-slate-900  mb-1">Nome do Establecemento Actual</label><input type="text" id="confEstablecemento" placeholder="Ex: Complexo Xacobeo" class="w-full p-2 border rounded-lg font-bold mb-2">
-<button onclick="openManageEst()" class="w-full bg-emerald-100 text-emerald-800 py-2 rounded-lg font-bold border border-emerald-200/50  mb-4 text-xs">⚙️ Xestionar Establecementos (Crear, Borrar)</button></div><div class="grid grid-cols-2 gap-4 mb-2">
-                            <div><label class="block text-xs font-bold text-slate-900  mb-1">Novo Usuario</label><input type="text" id="confUser" placeholder="admin" class="w-full p-2 border rounded-lg font-bold"></div>
-                            <div><label class="block text-xs font-bold text-slate-900  mb-1">Novo Contrasinal</label>
-         <div class="relative">
-             <input type="password" id="confPass" placeholder="***" class="w-full p-2 border rounded-lg font-bold pr-10">
-             <button type="button" onclick="togglePasswordVisibility('confPass', this)" class="absolute inset-y-0 right-0 pr-2 flex items-center text-slate-800 hover:text-slate-800  focus:outline-none">
-                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-             </button>
-         </div>
-     </div>
+<button onclick="openManageEst()" class="w-full bg-emerald-100 text-emerald-800 py-2 rounded-lg font-bold border border-emerald-200/50  mb-4 text-xs">⚙️ Xestionar Establecementos (Crear, Borrar)</button></div><p class="text-xs font-bold text-slate-700 mb-3">O acceso é coa conta de Google autorizada. Para engadir o correo de recepción hai que actualizalo na lista de correos e nas regras (está explicado no README).</p>
+                        <div class="grid grid-cols-2 gap-4 mb-2">
                             <div class="col-span-2"><label class="block text-xs font-bold text-slate-900  mb-1">ID Google Calendar</label><input type="text" id="confCalendarId" placeholder="Ex: NjhhND...group.calendar.google.com" class="w-full p-2 border rounded-lg font-bold text-xs"></div>
                             <div class="col-span-2 mt-4 pt-4 border-t">
                                 <h4 class="text-xs font-black text-slate-800  mb-2 uppercase tracking-wide">Config. Avisos Automáticos (Push Local)</h4>
@@ -1480,8 +1458,7 @@
                             </div>
                         </div>
                         
-                        <button onclick="openChangePasswordModal()" type="button" class="w-full mb-2 bg-amber-500 text-white py-2 rounded-lg font-bold hover:bg-amber-600 shadow-sm">🔑 Abrir Modal Cambiar Contrasinal</button>
-                        <button onclick="saveAdminSettings()" class="w-full bg-slate-800  text-white py-2 rounded-lg font-bold hover:bg-slate-700">💾 Gardar Configuración</button>
+                                                <button onclick="saveAdminSettings()" class="w-full bg-slate-800  text-white py-2 rounded-lg font-bold hover:bg-slate-700">💾 Gardar Configuración</button>
                         <button onclick="backupToDrive()" class="w-full mt-2 bg-emerald-100 text-emerald-800 py-2 rounded-lg font-bold hover:bg-emerald-200 border border-emerald-200/50 ">💾 Facer Copia en Drive</button>
 
                     </div>
@@ -2093,7 +2070,7 @@
         </div>
     </div>
     <script>
-        let appState = { baseRooms: [], dailyData: {}, agencies: [], currentCaixa: null, credentials: { user: 'xacobeo', pass: 'admin' }, extrasPrices: {} };
+        let appState = { baseRooms: [], dailyData: {}, agencies: [], currentCaixa: null, credentials: { calendarId: '' }, extrasPrices: {} };
         let currentPlaningDate = '';
         const urlParams = new URLSearchParams(window.location.search);
         window.pendingQrToProcess = urlParams.get('qr');
@@ -2101,25 +2078,38 @@
         let lastPushSentDate = localStorage.getItem('lastPushSentDate') || '';
         
         
-        async function sendTelegramMsg(message) {
-            const TOKEN_BOT = "8056711513:AAGzgoSWSLLhNzoGvSPzxhlzHZMIrUdx1Tg";
-            const CHAT_ID = "-4970720653";
-            try {
-                await fetch(`https://api.telegram.org/bot${TOKEN_BOT}/sendMessage`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ chat_id: CHAT_ID, text: message, parse_mode: 'HTML' })
-                });
-            } catch (e) {
-                console.error("Error sending to telegram", e);
+        async function apiAuthHeaders(extra) {
+            const user = window.currentAuthUser || (window.firebaseAuth && window.firebaseAuth.currentUser);
+            if (!user || typeof user.getIdToken !== 'function') {
+                throw new Error('Tes que entrar con Google.');
             }
+            const token = await user.getIdToken();
+            return Object.assign({ 'Authorization': 'Bearer ' + token }, extra || {});
+        }
+        window.apiAuthHeaders = apiAuthHeaders;
+
+        function sendTelegramMsg(message) {
+            const job = (async () => {
+                const res = await fetch('/api/telegram', {
+                    method: 'POST',
+                    headers: await apiAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ text: message })
+                });
+                if (!res.ok) {
+                    let msg = 'Non se puido enviar a Telegram.';
+                    try { const data = await res.json(); if (data.error) msg = data.error; } catch (e) {}
+                    throw new Error(msg);
+                }
+            })();
+            job.catch((err) => console.error('Telegram', err));
+            return job;
         }
 
         function checkAndSendLocalPush() {
             if (!appState.pushConfig || !appState.pushConfig.time) return;
             const now = new Date();
-            const todayStr = now.toISOString().split('T')[0];
-            const currentHourMin = now.toTimeString().substring(0, 5);
+            const todayStr = window.madridToday();
+            const currentHourMin = window.madridTimeHHMM();
             
             if (currentHourMin === appState.pushConfig.time && lastPushSentDate !== todayStr) {
                 // Send notifications
@@ -2282,10 +2272,12 @@
         }
 
         function checkLogin() {
-            if (sessionStorage.getItem('rx_logged_in') === 'true') {
-                
+            const lo = document.getElementById('loginOverlay');
+            if (window.currentAuthUser) {
                 isLoggedIn = true;
-                document.getElementById('loginOverlay').style.display = 'none';
+                if (lo) lo.style.display = 'none';
+            } else {
+                isLoggedIn = false;
             }
         }
 
@@ -2293,7 +2285,7 @@
             if (window.doGoogleLogin) {
                 window.doGoogleLogin().then((user) => {
                     isLoggedIn = true;
-                    sessionStorage.setItem('rx_logged_in', 'true');
+                    window.currentAuthUser = user || window.currentAuthUser;
                         
                     document.getElementById('loginOverlay').style.opacity = '0';
                     setTimeout(() => document.getElementById('loginOverlay').style.display = 'none', 500);
@@ -2355,125 +2347,31 @@
         }
 
         function doLogin() {
-            const u = document.getElementById('loginUser').value;
-            const p = document.getElementById('loginPass').value;
-            if (!u || !p) return;
-            const email = u.includes('@') ? u : u + "@xacobeo.com";
-            
-            if (typeof google !== 'undefined' && google.script && google.script.run.doEmailLogin) {
-                showLoader();
-                google.script.run
-                    .withSuccessHandler(() => {
-                        isLoggedIn = true;
-                        sessionStorage.setItem('rx_logged_in', 'true');
-                        document.getElementById('loginOverlay').style.opacity = '0';
-                        setTimeout(() => document.getElementById('loginOverlay').style.display = 'none', 500);
-                        const hoxe = document.getElementById('planingDate').value;
-                        google.script.run
-                            .withSuccessHandler((res) => { handleInitialData(res); })
-                            .withFailureHandler((err) => { cAlert("Erro: " + err); hideLoader(); })
-                            .getInitialData(hoxe);
-                    })
-                    .withFailureHandler((err) => {
-                        hideLoader();
-                        const errEl = document.getElementById('loginError');
-                        errEl.innerText = "Credenciais incorrectas";
-                        errEl.style.opacity = '1';
-                        setTimeout(() => errEl.style.opacity = '0', 3000);
-                    })
-                    .doEmailLogin(email, p);
-            } else {
-                // Fallback local se non hai firebase (non debería ocorrer na versión real)
-                const validU = (appState.credentials?.user || 'xacobeo').toLowerCase();
-                const validP = appState.credentials?.pass || 'admin';
-                if (u.trim().toLowerCase() === validU && p.trim() === validP) {
-                    isLoggedIn = true;
-                    sessionStorage.setItem('rx_logged_in', 'true');
-                    document.getElementById('loginOverlay').style.opacity = '0';
-                    setTimeout(() => document.getElementById('loginOverlay').style.display = 'none', 500);
-                } else {
-                    const errEl = document.getElementById('loginError');
-                    errEl.innerText = "Credenciais incorrectas";
-                    errEl.style.opacity = '1';
-                    setTimeout(() => errEl.style.opacity = '0', 3000);
-                }
-            }
+            doGoogleLoginOnly();
         }
 
         function openChangePasswordModal() {
-            const modal = document.getElementById('changePasswordModal');
-            if (!modal) return;
-            const currentU = (appState.credentials && appState.credentials.user) ? appState.credentials.user : 'xacobeo';
-            document.getElementById('modalPassUser').value = currentU;
-            document.getElementById('modalCurrentPass').value = '';
-            document.getElementById('modalNewPass').value = '';
-            document.getElementById('modalConfirmPass').value = '';
-            const msgEl = document.getElementById('modalPassMsg');
-            if (msgEl) { msgEl.classList.add('hidden'); msgEl.innerText = ''; }
-            modal.classList.add('active');
+            cAlert('O acceso é coa conta de Google. Os contrasinais xa non se gardan. Para darlle entrada a recepción hai que engadir o correo á lista de correos permitidos.');
         }
 
         function savePasswordFromModal() {
-            const newUser = (document.getElementById('modalPassUser').value || '').trim();
-            const curPass = (document.getElementById('modalCurrentPass').value || '').trim();
-            const newPass = (document.getElementById('modalNewPass').value || '').trim();
-            const confPass = (document.getElementById('modalConfirmPass').value || '').trim();
-            const msgEl = document.getElementById('modalPassMsg');
-
-            const showMsg = (txt, isErr) => {
-                if (!msgEl) return cAlert(txt);
-                msgEl.innerText = txt;
-                msgEl.className = isErr ? 'text-xs font-bold text-center text-red-600 block' : 'text-xs font-bold text-center text-emerald-600 block';
-            };
-
-            if (!newUser || !newPass) {
-                return showMsg("⚠️ Introduce o usuario e o novo contrasinal.", true);
-            }
-            if (confPass && newPass !== confPass) {
-                return showMsg("⚠️ O novo contrasinal e a confirmación non coinciden.", true);
-            }
-            const activePass = (appState.credentials && appState.credentials.pass) ? appState.credentials.pass : 'admin';
-            if (!isLoggedIn && curPass !== activePass && curPass !== 'admin') {
-                return showMsg("⚠️ O contrasinal actual non é correcto.", true);
-            }
-
-            appState.credentials = {
-                user: newUser,
-                pass: newPass,
-                calendarId: (appState.credentials && appState.credentials.calendarId) || ''
-            };
-
-            if (typeof google !== 'undefined' && google.script && google.script.run.saveCredentials) {
-                showMsg("Gardando na base de datos...", false);
-                google.script.run
-                    .withSuccessHandler(() => {
-                        closeModal('changePasswordModal');
-                        cAlert(`✅ Credenciais actualizadas correctamente.\nUsuario: ${newUser}`);
-                    })
-                    .withFailureHandler((err) => {
-                        showMsg("Erro ao gardar: " + (err && err.message ? err.message : err), true);
-                    })
-                    .saveCredentials(newUser, newPass);
-            } else {
-                salvarConfigNoServidor();
-                closeModal('changePasswordModal');
-                cAlert(`✅ Credenciais actualizadas correctamente.\nUsuario: ${newUser}`);
-            }
+            cAlert('O acceso é coa conta de Google. Os contrasinais xa non se gardan. Para darlle entrada a recepción hai que engadir o correo á lista de correos permitidos.');
+            closeModal('changePasswordModal');
         }
 
-        function lockSystem() {
+        async function lockSystem() {
             sessionStorage.removeItem('rx_logged_in');
             isLoggedIn = false;
-            document.getElementById('loginUser').value = '';
-            document.getElementById('loginPass').value = '';
-            document.getElementById('loginOverlay').style.display = 'flex';
-            setTimeout(() => document.getElementById('loginOverlay').style.opacity = '1', 50);
+            window.currentAuthUser = null;
+            try { if (window.firebaseAuth) await window.firebaseAuth.signOut(); } catch (e) {}
+            const lo = document.getElementById('loginOverlay');
+            if (!lo) return;
+            lo.style.display = 'flex';
+            setTimeout(() => lo.style.opacity = '1', 50);
         }
 
         function saveAdminSettings() {
-            const nu = document.getElementById('confUser').value;
-            const np = document.getElementById('confPass').value;
-            
+            appState.credentials = { calendarId: document.getElementById('confCalendarId') ? document.getElementById('confCalendarId').value : '' };
             appState.extrasPrices = {
                 breakfast: parseFloat(document.getElementById('confPBreakfast').value) || 0,
                 dinner: parseFloat(document.getElementById('confPDinner').value) || 0,
@@ -2501,23 +2399,6 @@
                 if (est) est.name = appState.establishmentName;
             }
             updateEstablishmentName();
-            if(nu && np) {
-                appState.credentials = { user: nu, pass: np, calendarId: document.getElementById('confCalendarId').value };
-
-                const email = nu.includes('@') ? nu : nu + "@xacobeo.com";
-                if (typeof google !== 'undefined' && google.script && google.script.run.doEmailRegister) {
-                    google.script.run
-                        .withSuccessHandler(() => {
-                            cAlert("Usuario creado correctamente. Podes entrar con este usuario.");
-                        })
-                        .withFailureHandler((err) => {
-                            cAlert("Erro ao crear usuario: " + err);
-                        })
-                        .doEmailRegister(email, np);
-                }
-                document.getElementById('confUser').value = '';
-                document.getElementById('confPass').value = '';
-            }
 
             salvarConfigNoServidor();
             cAlert("Configuración gardada correctamente.");
@@ -2576,16 +2457,14 @@
             }
             
             const now = new Date();
-            const dateStr = now.toISOString().split('T')[0];
+            const dateStr = window.madridToday();
             
-            if (now.getHours() >= 20 && lastAlarmDate !== dateStr) {
+            if (window.madridHour() >= 20 && lastAlarmDate !== dateStr) {
                 lastAlarmDate = dateStr;
                 const dia = appState.dailyData[dateStr] || [];
                 const pending = dia.filter(r => r.status === 'reserved');
                 
-                let nextDay = new Date(now);
-                nextDay.setDate(nextDay.getDate() + 1);
-                const nextStr = nextDay.toISOString().split('T')[0];
+                const nextStr = window.addCalendarDays(window.madridToday(), 1);
                 
                 if (typeof google !== 'undefined' && google.script) {
                     google.script.run.withSuccessHandler(res => {
@@ -3020,7 +2899,10 @@
             }
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (window.whenAuthReady) {
+                try { await window.whenAuthReady; } catch (e) {}
+            }
             if (window.isQrMode) {
                 // Completely kill the login overlay in QR mode to prevent it from fading in
                 const lo = document.getElementById('loginOverlay');
@@ -3043,16 +2925,17 @@
             }
             checkLogin(); 
             
-            const localDate = new Date();
-            const tzOffset = localDate.getTimezoneOffset() * 60000;
-            const hoxe = new Date(localDate.getTime() - tzOffset).toISOString().split('T')[0];
+            const hoxe = window.madridToday();
             document.getElementById('planingDate').value = hoxe;
             initColorPicker();
             
             if (typeof google !== 'undefined' && google.script) {
                 if (!isLoggedIn) {
-                    document.getElementById('loginOverlay').style.display = 'flex';
-                    document.getElementById('loginOverlay').style.opacity = '1';
+                    const lo = document.getElementById('loginOverlay');
+                    if (lo && !window.isQrMode) {
+                        lo.style.display = 'flex';
+                        lo.style.opacity = '1';
+                    }
                 } else {
                     showLoader();
                     google.script.run
@@ -3251,7 +3134,7 @@
             if (response && response.config) {
                 appState.baseRooms = response.config.baseRooms || [];
                 appState.agencies = response.config.agencies || [];
-                if (response.config.credentials) appState.credentials = response.config.credentials;
+                if (response.config.credentials) appState.credentials = { calendarId: response.config.credentials.calendarId || '' };
                 if (response.config.extrasPrices) appState.extrasPrices = response.config.extrasPrices;
                 if (response.config.userEstablishments) appState.userEstablishments = response.config.userEstablishments;
                 if (response.config.pedidos) appState.pedidos = response.config.pedidos;
@@ -3583,7 +3466,7 @@
                     let agencyBadge = '';
                     if ((room.status === 'occupied' || room.status === 'reserved') && room.agency) {
                         const ag = appState.agencies.find(a => a.name === room.agency);
-                        if (ag) agencyBadge = `<div class="absolute top-0 right-0 px-4 py-2 text-sm sm:text-base font-black text-white rounded-bl-xl rounded-tr-xl shadow-lg z-10 truncate max-w-[70%]" style="background-color: ${ag.color};" title="${room.agency}">${room.agency}</div>`;
+                        if (ag) agencyBadge = `<div class="absolute top-0 right-0 px-4 py-2 text-sm sm:text-base font-black text-white rounded-bl-xl rounded-tr-xl shadow-lg z-10 truncate max-w-[70%]" style="background-color: ${ag.color};" title="${escapeHtml(room.agency)}">${escapeHtml(room.agency)}</div>`;
                     }
 
                     let paymentBadge = '';
@@ -3652,30 +3535,30 @@
                                 <div class="p-3 md:p-4 flex-1 flex flex-col pointer-events-none"> 
                                     <div class="flex justify-between items-start w-full gap-1.5">
                                         <div class="flex flex-col mb-1 overflow-hidden w-full">
-                                            <span class="text-xs font-black text-slate-900 uppercase tracking-wide flex items-center gap-1 truncate" title="${room.roomName || 'Aloxamento'}"><div class="w-3 h-3 rounded-full border border-slate-400 shrink-0 shadow-sm" style="background-color: ${base.zoneColor || '#ffffff'}"></div> ${icon} ${room.roomName || 'Aloxamento'}</span>
+                                            <span class="text-xs font-black text-slate-900 uppercase tracking-wide flex items-center gap-1 truncate" title="${escapeHtml(room.roomName || 'Aloxamento')}"><div class="w-3 h-3 rounded-full border border-slate-400 shrink-0 shadow-sm" style="background-color: ${base.zoneColor || '#ffffff'}"></div> ${icon} ${escapeHtml(room.roomName || 'Aloxamento')}</span>
                                             <div class="flex items-center gap-3 flex-wrap mt-0.5">
-                                                <span class="text-3xl sm:text-4xl font-black text-slate-900  tracking-tighter leading-none drop-shadow-sm">${room.number}</span>
+                                                <span class="text-3xl sm:text-4xl font-black text-slate-900  tracking-tighter leading-none drop-shadow-sm">${escapeHtml(room.number)}</span>
                                                 ${paymentBadge}
                                             </div>
                                         </div>
                                     </div>
                                     <div class="mb-2 mt-2">
                                         <div class="flex items-center gap-1.5 mb-1 flex-wrap">
-                                            <div class="text-xs text-slate-900  font-bold bg-white/30 backdrop-blur-md border border-white/50 shadow-sm/70 inline-block px-1.5 py-0.5 rounded-md border border-slate-300/50  shadow-sm truncate max-w-[80%]">${room.bedConfig}</div>
+                                            <div class="text-xs text-slate-900  font-bold bg-white/30 backdrop-blur-md border border-white/50 shadow-sm/70 inline-block px-1.5 py-0.5 rounded-md border border-slate-300/50  shadow-sm truncate max-w-[80%]">${escapeHtml(room.bedConfig || '')}</div>
                                             <div class="text-sm text-blue-900 font-black bg-blue-100 px-1.5 py-0.5 rounded-md border border-blue-200/50  shadow-sm" title="Pax">👤 ${room.guests || 1}</div>
-                                            ${room.status === 'occupied' && room.checkInTime ? `<div class="text-xs text-red-950 font-black bg-red-100/90 px-1.5 py-0.5 rounded-md border border-red-300/80 shadow-sm flex items-center gap-1" title="Hora de Check-In">🕒 ${room.checkInTime}</div>` : ''}
+                                            ${room.status === 'occupied' && room.checkInTime ? `<div class="text-xs text-red-950 font-black bg-red-100/90 px-1.5 py-0.5 rounded-md border border-red-300/80 shadow-sm flex items-center gap-1" title="Hora de Check-In">🕒 ${escapeHtml(room.checkInTime)}</div>` : ''}
                                         </div>
                                         <div class="flex gap-1 text-xl sm:text-2xl mt-1.5 drop-shadow-md flex-wrap">${room.features ? room.features.join(' ') : ''}</div>
                                     </div>
 
                                     <div class="mt-auto bg-white/30 backdrop-blur-md border border-white/50 shadow-sm/90 p-3 sm:p-3 border border-slate-300/50  rounded-xl flex flex-col justify-center min-h-[65px]">
                                         <div class="flex justify-between items-center gap-1">
-                                            <h3 class="text-base sm:text-lg font-black ${titleColor} truncate w-[75%]" title="${titleText}">${titleText}</h3>
+                                            <h3 class="text-base sm:text-lg font-black ${titleColor} truncate w-[75%]" title="${escapeHtml(titleText)}">${escapeHtml(titleText)}</h3>
                                             ${room.status !== 'free' ? `<span class="text-sm font-bold bg-slate-100/50   text-slate-800  px-1.5 py-0.5 rounded shadow-sm border border-slate-300/50  whitespace-nowrap">${room.price || 0}€</span>` : ''}
                                         </div>
                                         <div class="flex justify-between items-center mt-1">
-                                            <div class="text-[10px] text-amber-700 font-bold">${room.status === 'reserved' ? '🔔 Pre-reserva' : (room.status === 'occupied' && room.checkInTime ? `<span class="text-red-700 font-black flex items-center gap-0.5">🕒 ${room.checkInTime}</span>` : '')}</div>
-                                            <div class="text-[10px] text-slate-800 font-bold truncate max-w-[120px]">${room.observations ? '📝 ' + room.observations : ''}</div>
+                                            <div class="text-[10px] text-amber-700 font-bold">${room.status === 'reserved' ? '🔔 Pre-reserva' : (room.status === 'occupied' && room.checkInTime ? `<span class="text-red-700 font-black flex items-center gap-0.5">🕒 ${escapeHtml(room.checkInTime)}</span>` : '')}</div>
+                                            <div class="text-[10px] text-slate-800 font-bold truncate max-w-[120px]">${room.observations ? '📝 ' + escapeHtml(room.observations) : ''}</div>
                                             <div class="flex gap-1.5 text-xl sm:text-3xl drop-shadow-md flex-wrap w-[55%] justify-end">${srvIcons.join(' ')}</div>
                                         </div>
                                     </div>
@@ -3805,11 +3688,10 @@
             btn.innerHTML = 'Borrando...';
             btn.disabled = true;
             
-            let currentDate = new Date(startD);
+            let dStr = startDateStr;
             let processedDates = 0;
-            
-            while (currentDate <= endD) {
-                let dStr = currentDate.toISOString().split('T')[0];
+            try {
+            while (dStr <= endDateStr) {
                 
                 // Obter a lista base de cuartos limpos
                 let cleanDay = appState.baseRooms.map(r => createEmptyRoomObject(r.id));
@@ -3836,18 +3718,24 @@
                 
                 // Gardar no servidor
                 if (typeof google !== 'undefined' && google.script) {
-                    await new Promise((resolve) => {
+                    await new Promise((resolve, reject) => {
                         google.script.run
                             .withSuccessHandler(resolve)
-                            .withFailureHandler(resolve)
-                            .saveDayData(dStr, JSON.stringify(finalCleanDay));
+                            .withFailureHandler((err) => reject(err))
+                            .saveDayData(dStr, JSON.stringify(finalCleanDay), 'replace');
                     });
                 } else if (dStr === currentPlaningDate) {
                     salvarDiaNoServidor(true);
                 }
                 
-                currentDate.setDate(currentDate.getDate() + 1);
+                dStr = window.addCalendarDays(dStr, 1);
                 processedDates++;
+            }
+            } catch (err) {
+                btn.innerHTML = 'Confirmar';
+                btn.disabled = false;
+                cAlert('Non se puido limpar o planning: ' + (err && err.message ? err.message : err));
+                return;
             }
             
             if (currentPlaningDate >= startDateStr && currentPlaningDate <= endDateStr) {
@@ -4216,7 +4104,7 @@
                                         🔄 Mover
                                     </button>
                                 ` : ''}
-                                ${bed.status === 'occupied' && bed.checkInTime ? `<span class="bg-red-100 text-red-900 border border-red-300 px-1 rounded text-[9px] font-black" title="Hora de Check-In">🕒 ${bed.checkInTime}</span>` : ''}
+                                ${bed.status === 'occupied' && bed.checkInTime ? `<span class="bg-red-100 text-red-900 border border-red-300 px-1 rounded text-[9px] font-black" title="Hora de Check-In">🕒 ${escapeHtml(bed.checkInTime)}</span>` : ''}
                             </div>
                             ${badgeDebe}
                         </div>
@@ -4224,7 +4112,7 @@
                         <div class="w-full text-right mt-auto mb-1">
                             ${isFree ? 
                                 `<div class="text-[11px] font-black uppercase tracking-widest opacity-70">Libre</div>` : 
-                                `<div class="font-black text-[15px] leading-tight drop-shadow-sm truncate">${bed.clientName||'Sen Nome'}</div>`
+                                `<div class="font-black text-[15px] leading-tight drop-shadow-sm truncate">${escapeHtml(bed.clientName||'Sen Nome')}</div>`
                             }
                         </div>
                     </div>
@@ -5345,11 +5233,8 @@
         setTimeout(initPmsRealtimeChat, 400);
 
         function setCurrentCheckInTime() {
-            const now = new Date();
-            const hh = String(now.getHours()).padStart(2, '0');
-            const mm = String(now.getMinutes()).padStart(2, '0');
             const tEl = document.getElementById('timeCheckIn');
-            if(tEl) tEl.value = `${hh}:${mm}`;
+            if(tEl) tEl.value = window.madridTimeHHMM();
         }
 
         function setRoomStatus(status) {
@@ -5390,8 +5275,7 @@
 
             setRoomStatus(templateRoom.status);
             document.getElementById('dateCheckIn').value = templateRoom.checkIn || currentPlaningDate;
-            let defOut = new Date(templateRoom.checkIn || currentPlaningDate); defOut.setDate(defOut.getDate()+1);
-            document.getElementById('dateCheckOut').value = templateRoom.checkOut || defOut.toISOString().split('T')[0];
+            document.getElementById('dateCheckOut').value = templateRoom.checkOut || window.addCalendarDays(templateRoom.checkIn || currentPlaningDate, 1);
             const tInEl = document.getElementById('timeCheckIn');
             if(tInEl) tInEl.value = templateRoom.checkInTime || '';
             document.getElementById('clientName').value = templateRoom.clientName || '';
@@ -5435,9 +5319,7 @@
                 
                 if (p.checkIn) document.getElementById('dateCheckIn').value = p.checkIn;
                 if (p.checkIn && p.noches) {
-                    let nextD = new Date(p.checkIn);
-                    nextD.setDate(nextD.getDate() + p.noches);
-                    document.getElementById('dateCheckOut').value = nextD.toISOString().split('T')[0];
+                    document.getElementById('dateCheckOut').value = window.addCalendarDays(p.checkIn, p.noches);
                 }
                 
                 document.getElementById('guestCount').value = p.personas || 1;
@@ -5606,10 +5488,7 @@
                     if (inTime) {
                         room.checkInTime = inTime;
                     } else if (oldStatus !== 'occupied' || !room.checkInTime) {
-                        const now = new Date();
-                        const hh = String(now.getHours()).padStart(2, '0');
-                        const mm = String(now.getMinutes()).padStart(2, '0');
-                        room.checkInTime = `${hh}:${mm}`;
+                        room.checkInTime = window.madridTimeHHMM();
                     }
                 } else if (room.status === 'free') {
                     room.checkInTime = '';
@@ -5652,7 +5531,7 @@
             if (typeof google !== 'undefined' && google.script && inD && outD && new Date(outD) > new Date(inD)) {
                 const s = document.getElementById('saveStatus'); if(s) { s.classList.remove('hidden'); setTimeout(()=>s.classList.add('hidden'), 2000); }
                 google.script.run.withSuccessHandler(() => {
-                }).propagarReserva(inD, outD, currentEditingBedIds, updatedRooms, currentPlaningDate);
+                }).withFailureHandler((err) => { cAlert('Erro ao propagar a reserva: ' + (err && err.message ? err.message : err)); }).propagarReserva(inD, outD, currentEditingBedIds, updatedRooms, currentPlaningDate);
             }
 
             if (stat === 'reserved' || stat === 'occupied') {
@@ -6032,7 +5911,7 @@
                 const inD = tR.checkIn;
                 const outD = tR.checkOut;
                 if (typeof google !== 'undefined' && google.script && inD && outD && new Date(outD) > new Date(inD)) {
-                    google.script.run.withSuccessHandler(() => {}).propagarReserva(inD, outD, [sourceId, targetId], [sR, tR], currentPlaningDate);
+                    google.script.run.withSuccessHandler(() => {}).withFailureHandler((err) => { cAlert('Erro ao propagar a reserva: ' + (err && err.message ? err.message : err)); }).propagarReserva(inD, outD, [sourceId, targetId], [sR, tR], currentPlaningDate);
                 } else {
                     salvarDiaNoServidor();
                 }
@@ -6774,9 +6653,7 @@
         function updateQuendaDateButtons(targetDate) {
             const btnHoxe = document.getElementById('btnQuendaHoxe');
             const btnMana = document.getElementById('btnQuendaMana');
-            const dTomorrow = new Date(currentPlaningDate);
-            dTomorrow.setDate(dTomorrow.getDate() + 1);
-            const tomorrowStr = dTomorrow.toISOString().split('T')[0];
+            const tomorrowStr = window.addCalendarDays(currentPlaningDate, 1);
 
             if (btnHoxe) {
                 if (targetDate === currentPlaningDate) {
@@ -6816,9 +6693,7 @@
             if (target === 'today') {
                 targetDate = currentPlaningDate;
             } else if (target === 'tomorrow') {
-                const nextD = new Date(currentPlaningDate);
-                nextD.setDate(nextD.getDate() + 1);
-                targetDate = nextD.toISOString().split('T')[0];
+                targetDate = window.addCalendarDays(currentPlaningDate, 1);
             }
             appState.quendaConfig.date = targetDate;
             const dateInp = document.getElementById('quendaDateInput');
@@ -6852,9 +6727,7 @@
         }
 
         function loadAndRenderQuenda(targetDate) {
-            const pD = new Date(targetDate);
-            pD.setDate(pD.getDate() - 1);
-            const prevDate = pD.toISOString().split('T')[0];
+            const prevDate = window.addCalendarDays(targetDate, -1);
 
             const pCo = document.getElementById('pecheContent');
             if (!appState.dailyData[targetDate] && typeof google !== 'undefined' && google.script) {
@@ -6872,9 +6745,7 @@
 
         function _renderPecheQuenda(dm) {
             const targetDate = dm || appState.quendaConfig?.date || currentPlaningDate;
-            const pD = new Date(targetDate);
-            pD.setDate(pD.getDate() - 1);
-            const prevDate = pD.toISOString().split('T')[0];
+            const prevDate = window.addCalendarDays(targetDate, -1);
 
             const dia = appState.dailyData[targetDate] || [];
             const prevDia = appState.dailyData[prevDate] || [];
@@ -8128,10 +7999,9 @@
         window.openInformesAvanzados = function() {
             document.getElementById('informesAvanzadosModal').classList.add('active');
             
-            let today = new Date();
-            const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-            document.getElementById('infDateStart').value = firstDay.toISOString().split('T')[0];
-            document.getElementById('infDateEnd').value = today.toISOString().split('T')[0];
+            const hoxeInforme = window.madridToday();
+            document.getElementById('infDateStart').value = hoxeInforme.slice(0, 8) + '01';
+            document.getElementById('infDateEnd').value = hoxeInforme;
         }
 
         window.cachedInformeData = null;
@@ -8183,11 +8053,7 @@
                 let dStart = new Date(ds);
                 let dEnd = new Date(de);
 
-                for(let d = new Date(dStart); d <= dEnd; d.setDate(d.getDate() + 1)) {
-                    let y = d.getFullYear();
-                    let m = (d.getMonth()+1).toString().padStart(2,'0');
-                    let day = d.getDate().toString().padStart(2,'0');
-                    let dateStr = `${y}-${m}-${day}`;
+                for (const dateStr of window.eachCalendarDate(ds, de)) {
                     
                     if(data[dateStr]) {
                         data[dateStr].forEach(res => {
@@ -8493,7 +8359,7 @@ window.openVoiceModal = function() {
             // Default date to today
             const dataInput = document.getElementById('libroData');
             if (dataInput) {
-                dataInput.value = new Date().toISOString().split('T')[0];
+                dataInput.value = window.madridToday();
             }
             
             document.getElementById('libroModal').classList.add('active');
@@ -8957,7 +8823,7 @@ window.openVoiceModal = function() {
                 html += `<div class="bg-white rounded-xl shadow-sm border ${isCanc ? 'border-red-400 bg-red-50' : 'border-blue-200'} p-4 flex flex-col">
                     <div class="flex justify-between items-start mb-2">
                         <div>
-                            <h3 class="font-black text-lg ${isCanc ? 'text-red-700 line-through' : 'text-slate-900'}">${r.clientName}</h3>
+                            <h3 class="font-black text-lg ${isCanc ? 'text-red-700 line-through' : 'text-slate-900'}">${escapeHtml(r.clientName)}</h3>
                             <p class="text-xs font-bold text-slate-500">ID: ${r.id}</p>
                         </div>
                         <span class="px-2 py-1 rounded-md text-[10px] font-black uppercase border ${badgeColor}">${estText}</span>
@@ -9055,8 +8921,8 @@ window.openVoiceModal = function() {
                 const cont = document.getElementById('inboxContent');
                 if (cont) cont.innerHTML = '<div class="col-span-full p-8 text-center font-bold text-blue-600"><div class="spinner inline-block mr-2 border-blue-600"></div>Conectando con Google...</div>';
                 
-                window.doGoogleLogin().then(() => {
-                    window.syncIcalReservations(false);
+                window.connectGoogleMailbox().then(() => {
+                    if (typeof window.syncIcalReservations === 'function') window.syncIcalReservations(false);
                 }).catch(e => {
                     if (cont) cont.innerHTML = '<div class="col-span-full p-8 text-center text-red-600">Erro ao conectar: ' + e.message + '</div>';
                 });
@@ -9150,7 +9016,7 @@ window.openVoiceModal = function() {
             try {
                 const res = await fetch('/api/parse-import', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: await apiAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
                         text: text,
                         baseRooms: appState.baseRooms
@@ -9176,7 +9042,7 @@ window.openVoiceModal = function() {
                     summaryBox.className = "mb-4 p-4 rounded-xl border bg-green-50 border-green-200 text-green-800";
                     let htmlList = `<div class="font-bold text-lg mb-2">✅ ${data.summary}</div><ul class="list-disc pl-5 max-h-40 overflow-y-auto text-sm">`;
                     window.pendingAIParsedReservations.forEach(r => {
-                        htmlList += `<li>${r.clientName} (${r.checkIn} a ${r.checkOut}) - ${r.rooms.length} hab. - ${r.price}€</li>`;
+                        htmlList += `<li>${escapeHtml(r.clientName)} (${escapeHtml(r.checkIn)} a ${escapeHtml(r.checkOut)}) - ${r.rooms.length} hab. - ${escapeHtml(r.price)}€</li>`;
                     });
                     htmlList += '</ul>';
                     summaryBox.innerHTML = htmlList;
@@ -9203,16 +9069,11 @@ window.openVoiceModal = function() {
                 // 1. Gather all dates needed for all reservations
                 let datesNeeded = new Set();
                 for (let res of window.pendingAIParsedReservations) {
-                    let inD = new Date(res.checkIn);
-                    let outD = new Date(res.checkOut);
-                    if (isNaN(inD.getTime()) || isNaN(outD.getTime()) || outD <= inD) {
-                        outD = new Date(inD);
-                        outD.setDate(outD.getDate() + 1);
-                    }
-                    let iter = new Date(inD);
-                    while (iter < outD) {
-                        datesNeeded.add(iter.toISOString().split('T')[0]);
-                        iter.setDate(iter.getDate() + 1);
+                    let inDay = String(res.checkIn || '').slice(0, 10);
+                    let outDay = String(res.checkOut || '').slice(0, 10);
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(inDay)) {
+                        if (!/^\d{4}-\d{2}-\d{2}$/.test(outDay) || outDay <= inDay) outDay = window.addCalendarDays(inDay, 1);
+                        window.eachCalendarDate(inDay, window.addCalendarDays(outDay, -1)).forEach(d => datesNeeded.add(d));
                     }
                 }
                 
@@ -9497,16 +9358,11 @@ window.openVoiceModal = function() {
                         // We must save the local state BEFORE propagarReserva, just in case!
                         
                         // LOCAL MULTI-DAY PROPAGATION
-                        let inDate = new Date(res.checkIn);
-                        let outDate = new Date(res.checkOut);
-                        if (isNaN(inDate.getTime()) || isNaN(outDate.getTime()) || outDate <= inDate) {
-                            outDate = new Date(inDate);
-                            outDate.setDate(outDate.getDate() + 1);
-                        }
-                        
-                        let iterD = new Date(inDate);
-                        while(iterD < outDate) {
-                            let dStr = iterD.toISOString().split('T')[0];
+                        let inDay = String(res.checkIn || '').slice(0, 10);
+                        let outDay = String(res.checkOut || '').slice(0, 10);
+                        if (!/^\d{4}-\d{2}-\d{2}$/.test(outDay) || outDay <= inDay) outDay = window.addCalendarDays(inDay, 1);
+                        const stayDates = window.eachCalendarDate(inDay, window.addCalendarDays(outDay, -1));
+                        for (const dStr of stayDates) {
                             if (!appState.dailyData[dStr]) {
                                 // Basic generation if missing
                                 appState.dailyData[dStr] = [];
@@ -9537,7 +9393,6 @@ window.openVoiceModal = function() {
                             if (typeof google === 'undefined' || !google.script) {
                                 if (dStr === currentPlaningDate) salvarDiaNoServidor();
                             }
-                            iterD.setDate(iterD.getDate() + 1);
                         }
                         
                         appState.dailyData[res.checkIn] = dayData; // keep dayData ref intact for this day just in case
@@ -9547,8 +9402,8 @@ window.openVoiceModal = function() {
                 // 4. Save all modified dates in parallel
                 if (typeof google !== 'undefined' && google.script) {
                     let savePromises = Array.from(datesNeeded).map(d => {
-                        return new Promise(resolve => {
-                            google.script.run.withSuccessHandler(resolve).withFailureHandler(resolve)
+                        return new Promise((resolve, reject) => {
+                            google.script.run.withSuccessHandler(resolve).withFailureHandler((err) => reject(err))
                                 .saveDayData(d, JSON.stringify(appState.dailyData[d]));
                         });
                     });
@@ -9760,7 +9615,7 @@ window.openVoiceModal = function() {
                 let msg = err.message || err;
                 errBox.innerHTML = "<strong>Atención:</strong> " + msg;
                 if (msg.includes("Acceso a Gmail denegado") || msg.includes("Permisos de Gmail") || msg.includes("Contorno non compatible")) {
-                    errBox.innerHTML += '<br><br><button onclick="window.doGoogleLogin().then(()=>loadPendingEmails(true)).catch(e=>{})" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow w-full flex justify-center items-center gap-1.5"><span>🔄</span> Reconectar con Google</button>';
+                    errBox.innerHTML += '<br><br><button onclick="window.connectGoogleMailbox().then(()=>loadPendingEmails(true)).catch(e=>cAlert(e && e.message ? e.message : e))" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow w-full flex justify-center items-center gap-1.5"><span>🔄</span> Reconectar con Google</button>';
                 }
                 errBox.classList.remove('hidden');
             } finally {
@@ -9856,10 +9711,10 @@ window.openVoiceModal = function() {
                 return `
                     <div class="${highlightClass} rounded-lg border shadow-sm p-3 hover:shadow-md transition-shadow flex flex-col gap-2 cursor-pointer" style="${customStyle}" onclick="prepareReply('${email.id}')">
                         <div class="flex justify-between items-start">
-                            <h3 class="font-bold ${titleHighlight} text-xs truncate flex-1" style="${customTitleStyle}" title="${email.subject}">${email.subject || '(Sen asunto)'}</h3>
+                            <h3 class="font-bold ${titleHighlight} text-xs truncate flex-1" style="${customTitleStyle}" title="${escapeHtml(email.subject)}">${escapeHtml(email.subject || '(Sen asunto)')}</h3>
                             <span class="text-[10px] text-slate-400 whitespace-nowrap ml-2">${dStr}</span>
                         </div>
-                        <div class="text-[11px] text-slate-600 truncate">De: ${email.sender}</div>
+                        <div class="text-[11px] text-slate-600 truncate">De: ${escapeHtml(email.sender)}</div>
                         <div class="flex justify-between items-center mt-1">
                             <div class="flex gap-2 items-center flex-wrap">
                                 ${agencyHtml}
@@ -9897,7 +9752,7 @@ window.openVoiceModal = function() {
             try {
                 const res = await fetch('/api/generate-reply', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: await apiAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ emailData: email })
                 });
                 const data = await res.json();
@@ -10073,16 +9928,16 @@ window.openVoiceModal = function() {
                     
                     return `
                         <div class="border rounded p-1 ${bgClass} flex flex-col overflow-hidden relative" style="min-height: 75px;">
-                            ${bed.agency ? `<div class="bg-blue-700 text-white text-[7.5px] font-black px-1 py-0.5 uppercase tracking-wide truncate text-center -mx-1 -mt-1 mb-1 shadow-sm">🏢 ${bed.agency}</div>` : ''}
+                            ${bed.agency ? `<div class="bg-blue-700 text-white text-[7.5px] font-black px-1 py-0.5 uppercase tracking-wide truncate text-center -mx-1 -mt-1 mb-1 shadow-sm">🏢 ${escapeHtml(bed.agency)}</div>` : ''}
                             <div class="flex justify-between items-center mb-0.5">
                                 <span class="text-[8px] uppercase font-black text-slate-600">${label}</span>
                                 <div class="flex items-center gap-1">
-                                    ${bed.status === 'occupied' && bed.checkInTime ? `<span class="text-[8px] font-black text-red-900 bg-red-100 border border-red-300 px-0.5 rounded font-mono">🕒 ${bed.checkInTime}</span>` : ''}
+                                    ${bed.status === 'occupied' && bed.checkInTime ? `<span class="text-[8px] font-black text-red-900 bg-red-100 border border-red-300 px-0.5 rounded font-mono">🕒 ${escapeHtml(bed.checkInTime)}</span>` : ''}
                                     <span class="text-[9px] font-black ${textClass} bg-white/50 px-1 rounded shadow-sm">${isFree ? 'L' : (isRes ? 'R' : 'O')}</span>
                                 </div>
                             </div>
                             
-                            <div class="text-[13px] font-black text-slate-900 leading-tight break-words mt-0.5 flex-grow uppercase" style="line-height: 1.1;">${bed.clientName || ''}</div>
+                            <div class="text-[13px] font-black text-slate-900 leading-tight break-words mt-0.5 flex-grow uppercase" style="line-height: 1.1;">${escapeHtml(bed.clientName || '')}</div>
                             
                             <div class="flex justify-between items-end mt-1">
                                 <div class="flex gap-1 flex-wrap">${srvHtml}</div>
@@ -10137,7 +9992,7 @@ window.openVoiceModal = function() {
                 <div class="col-span-1 rounded-lg border-2 ${catStyle.border} ${catStyle.bg} shadow-sm flex flex-col relative overflow-hidden break-inside-avoid" style="min-height: 135px;">
                     <div class="absolute left-0 top-0 bottom-0 w-1.5 ${catStyle.headerBg}"></div>
                     
-                    ${room.agency ? `<div class="bg-blue-700 text-white text-[8.5px] font-black px-1.5 py-0.5 uppercase tracking-wide truncate text-center ml-1.5 shadow-sm relative z-10 border-b border-blue-800">🏢 ${room.agency}</div>` : ''}
+                    ${room.agency ? `<div class="bg-blue-700 text-white text-[8.5px] font-black px-1.5 py-0.5 uppercase tracking-wide truncate text-center ml-1.5 shadow-sm relative z-10 border-b border-blue-800">🏢 ${escapeHtml(room.agency)}</div>` : ''}
                     
                     <div class="pl-2.5 p-1.5 flex flex-col flex-grow z-10">
                         <div class="flex justify-between items-start mb-0.5">
@@ -10148,12 +10003,12 @@ window.openVoiceModal = function() {
                         <div class="flex items-center gap-2 mb-0.5">
                             <div class="text-xl font-black text-slate-900 leading-none">${room.number}</div>
                             ${!isFree ? `<div class="bg-blue-100 text-blue-900 border border-blue-300 text-[10px] font-black px-1.5 py-0.5 rounded shadow-sm flex items-center gap-0.5">👤 ${room.guests || 1} PAX</div>` : ''}
-                            ${room.status === 'occupied' && room.checkInTime ? `<div class="bg-red-100 text-red-900 border border-red-300 text-[10px] font-black px-1.5 py-0.5 rounded shadow-sm flex items-center gap-0.5 font-mono">🕒 ${room.checkInTime}</div>` : ''}
+                            ${room.status === 'occupied' && room.checkInTime ? `<div class="bg-red-100 text-red-900 border border-red-300 text-[10px] font-black px-1.5 py-0.5 rounded shadow-sm flex items-center gap-0.5 font-mono">🕒 ${escapeHtml(room.checkInTime)}</div>` : ''}
                         </div>
                         
-                        <div class="text-[15px] font-black text-slate-900 leading-tight break-words mt-1 mb-1 flex-grow uppercase" style="line-height: 1.1;">${room.clientName || ''}</div>
+                        <div class="text-[15px] font-black text-slate-900 leading-tight break-words mt-1 mb-1 flex-grow uppercase" style="line-height: 1.1;">${escapeHtml(room.clientName || '')}</div>
                         
-                        ${room.observations ? `<div class="text-[8.5px] font-bold text-red-700 bg-red-50 border border-red-200 p-1 rounded italic break-words leading-tight mt-0.5 shadow-sm">📝 ${room.observations}</div>` : ''}
+                        ${room.observations ? `<div class="text-[8.5px] font-bold text-red-700 bg-red-50 border border-red-200 p-1 rounded italic break-words leading-tight mt-0.5 shadow-sm">📝 ${escapeHtml(room.observations)}</div>` : ''}
                         
                         <div class="flex justify-between items-end mt-auto pt-1 border-t ${catStyle.border}">
                             <div class="flex flex-col gap-1">
@@ -10327,7 +10182,7 @@ window.openVoiceModal = function() {
         
         // Check if loaded with a ?qr= parameter via smartphone camera
         
-        window.addEventListener('DOMContentLoaded', () => {
+        window.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const qrParam = urlParams.get('qr');
             if (qrParam) {
@@ -10355,26 +10210,31 @@ window.openVoiceModal = function() {
                 if (panel) panel.classList.remove('hidden');
                 
                 const statusEl = document.getElementById('qrStatusBox');
-                if (statusEl) {
+                if (window.whenAuthReady) {
+                    try { await window.whenAuthReady; } catch (e) {}
+                }
+                if (window.currentAuthUser) {
+                    if (statusEl) statusEl.innerText = 'Procesando código...';
+                    processScannedQr(decodeURIComponent(atob(qrParam)));
+                } else if (statusEl) {
                     statusEl.innerHTML = `<div class="flex flex-col gap-3 items-center w-full">
-                        <p class="text-sm font-black text-slate-800">CÓDIGO DE ACCESO</p>
-                        <input type="password" id="qrPass" placeholder="Contrasinal..." class="p-3 border rounded-xl font-bold w-full text-center text-xl shadow-inner outline-none">
-                        <button onclick="checkQrPass('${qrParam}')" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-black py-3 rounded-xl shadow-lg transition transform hover:scale-105">Acceder</button>
+                        <p class="text-sm font-black text-slate-800">ENTRA CON GOOGLE PARA VALIDAR</p>
+                        <button onclick="loginForQr('${qrParam}')" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-3 rounded-xl shadow-lg transition">Entrar con Google</button>
                     </div>`;
                 }
             }
         });
-        
-        window.checkQrPass = function(qrParam) {
-            const pass = (document.getElementById('qrPass').value || '').trim();
-            const customPass = (appState.credentials && appState.credentials.pass) ? appState.credentials.pass : 'admin';
-            if(pass === 'xacobeo' || pass.toLowerCase() === 'xacobeo' || pass === 'admin' || pass.toLowerCase() === 'admin' || pass === customPass) {
-                document.getElementById('qrStatusBox').innerText = "Procesando código...";
-                setTimeout(() => {
-                    processScannedQr(decodeURIComponent(atob(qrParam)));
-                }, 100);
-            } else {
-                cAlert("Contrasinal incorrecto");
+
+        window.loginForQr = async function(qrParam) {
+            try {
+                await window.doGoogleLogin();
+                const statusEl = document.getElementById('qrStatusBox');
+                if (statusEl) statusEl.innerText = 'Procesando código...';
+                processScannedQr(decodeURIComponent(atob(qrParam)));
+            } catch (e) {
+                const msg = String(e && (e.code || e.message || e) || '');
+                if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) return;
+                cAlert(e && e.message ? e.message : 'Non se puido entrar con Google.');
             }
         };
 

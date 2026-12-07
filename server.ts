@@ -1,180 +1,139 @@
-import fs from "fs";
-import express from "express";
+import "dotenv/config";
+import express, { type NextFunction, type Request, type Response } from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
+import { isAllowedIcalUrl } from "./src/ical-hosts.js";
+import { verifyFirebaseIdToken } from "./src/verify-firebase-token.ts";
+
+const JSON_LIMIT_GUARD = 1_500_000;
+const ICAL_MAX_BYTES = 2_000_000;
+const ICAL_TIMEOUT_MS = 15_000;
+
+type AuthedRequest = Request & { authUser?: { uid: string; email: string } };
+
+function rejectOversized(req: Request, res: Response, next: NextFunction) {
+  const len = Number(req.headers["content-length"] || 0);
+  if (Number.isFinite(len) && len > JSON_LIMIT_GUARD) {
+    return res.status(413).json({ error: "Petición demasiado grande." });
+  }
+  next();
+}
+
+async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+  try {
+    const header = String(req.headers.authorization || "");
+    const match = header.match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+      return res.status(401).json({ error: "Tes que entrar con Google." });
+    }
+    req.authUser = await verifyFirebaseIdToken(match[1].trim());
+    next();
+  } catch (error) {
+    console.error("Auth API:", error instanceof Error ? error.message : error);
+    return res.status(401).json({ error: "Sesión non válida ou correo sen acceso. Volve entrar con Google." });
+  }
+}
+
+async function readLimitedText(response: globalThis.Response, maxBytes: number) {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    received += value.byteLength;
+    if (received > maxBytes) {
+      await reader.cancel();
+      throw new Error("O calendario é demasiado grande.");
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function fetchAllowedIcal(startUrl: string) {
+  let current = startUrl;
+  for (let hop = 0; hop < 4; hop++) {
+    if (!isAllowedIcalUrl(current)) {
+      throw new Error("Ese calendario non está na lista de orixes permitidas.");
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ICAL_TIMEOUT_MS);
+    let response: globalThis.Response;
+    try {
+      response = await fetch(current, {
+        redirect: "manual",
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) throw new Error("Redirección sen destino");
+      current = new URL(location, current).toString();
+      continue;
+    }
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return readLimitedText(response, ICAL_MAX_BYTES);
+  }
+  throw new Error("Demasiadas redireccións ao descargar o calendario.");
+}
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
+  app.use(rejectOversized);
 
-  // Proxy route for iCal
-  
-  app.post("/api/log-ical", express.json({limit: '50mb'}), (req, res) => {
-    fs.writeFileSync('ical_debug.json', JSON.stringify(req.body, null, 2));
-    res.json({ ok: true });
+  app.get("/api/proxy-ical", requireAuth, async (req, res) => {
+    try {
+      const url = String(req.query.url || "");
+      if (!url) return res.status(400).json({ error: "Falta o enderezo do calendario." });
+      const contents = await fetchAllowedIcal(url);
+      res.json({ contents });
+    } catch (error: any) {
+      const message = error?.name === "AbortError" ? "O calendario tardou demasiado." : (error?.message || "Erro ao descargar o calendario.");
+      console.error("Proxy iCal:", message);
+      const status = /non está na lista|Falta/.test(message) ? 400 : 502;
+      res.status(status).json({ error: message });
+    }
   });
 
-  app.get("/api/proxy-ical", async (req, res) => {
+  app.post("/api/telegram", express.json({ limit: "32kb" }), requireAuth, async (req, res) => {
     try {
-      const url = req.query.url as string;
-      if (!url) return res.status(400).json({ error: "Missing url" });
-      
-      const response = await fetch(url, {
-         headers: {
-             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-         }
+      const token = process.env.TELEGRAM_BOT_TOKEN;
+      const chatId = process.env.TELEGRAM_CHAT_ID;
+      if (!token || !chatId) {
+        return res.status(503).json({ error: "Telegram non está configurado no servidor." });
+      }
+      const text = String(req.body?.text || "").trim();
+      if (!text) return res.status(400).json({ error: "Falta a mensaxe." });
+      const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: text.slice(0, 4000),
+          parse_mode: "HTML",
+        }),
       });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const text = await response.text();
-      res.json({ contents: text });
-    } catch (e: any) {
-      console.error("Proxy error:", e);
-      res.status(500).json({ error: e.message });
-    }
-  });
-
-  const STORAGE_FILE = path.join(process.cwd(), "server_storage.json");
-  const DEFAULT_HOTEL_ROOMS = [
-    { id: "r_1784370978632", number: "Habitación 101", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380554455", number: "Habitación 102", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380585711", number: "Habitación 103", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380608471", number: "Habitación 104", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380637655", number: "Habitación 105", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380696256", number: "Habitación 106", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380723666", number: "Habitación 201", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380755628", number: "Habitación 202", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380782112", number: "Habitación 203 ", roomName: "Casa 1 Superior", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "🌅", "❄️", "📶", "📺"] },
-    { id: "r_1784380815327", number: "Habitación 204", roomName: "Casa 1  Superior", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🛁", "🌅", "❄️", "📶", "📺"] },
-    { id: "r_1784380875624", number: "Habitación 205", roomName: "Casa 1 Superior", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["📶", "📺", "🚿", "🌅", "❄️"] },
-    { id: "r_1784380904849", number: "Habitación 206", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "📺", "📶"] },
-    { id: "r_1784380943047", number: "Habitación 301", roomName: "Casa 1 Delxe", type: "room", bedConfig: "🛏️ 90cm + 🛏️ 90cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380965057", number: "Habitación 302", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 110cm + 🛏️ 110cm + 🛏️ 110cm", zoneColor: "#e2e8f0", features: ["🚿", "❄️", "📶", "📺"] },
-    { id: "r_1784380993698", number: "Habitación 303", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm + 🛋️ Sofá Cama", zoneColor: "#e2e8f0", features: ["🚿", "📺", "📶", "❄️"] },
-    { id: "r_1784381024287", number: "Habitación 304", roomName: "Casa 1", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#e2e8f0", features: ["🚿", "📺", "📶", "❄️"] },
-    { id: "r_1784567944599", number: "Habitación 107", roomName: "Parte Nova", type: "room", bedConfig: "🛏️ 90cm", zoneColor: "#a5f3fc", features: ["🚿", "❄️"] },
-    { id: "r_1784568457848", number: "Habitación 108", roomName: "Parte Nova", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#a5f3fc", features: ["🚿", "❄️"] },
-    { id: "r_1784568487905", number: "Habitación 109", roomName: "Parte Nova", type: "room", bedConfig: "🛏️ 90cm + 🛏️ 90cm", zoneColor: "#a5f3fc", features: ["🚿", "❄️"] },
-    { id: "r_1784568503856", number: "Habitación 207", roomName: "Parte Nova", type: "room", bedConfig: "🛏️ 90cm", zoneColor: "#a5f3fc", features: ["🚿", "❄️"] },
-    { id: "r_1784568517242", number: "Habitación 208", roomName: "Parte Nova", type: "room", bedConfig: "🛏️ 90cm + 🛏️ 90cm", zoneColor: "#a5f3fc", features: ["🚿", "❄️"] },
-    { id: "r_1784568529224", number: "Habitación 209", roomName: "Parte Nova", type: "room", bedConfig: "🛏️ 90cm + 🛏️ 90cm", zoneColor: "#a5f3fc", features: ["🚿", "❄️"] },
-    { id: "r_1784568554064", number: "Habitación 210", roomName: "Parte Nova", type: "room", bedConfig: "🛏️ 90cm + 🛏️ 90cm", zoneColor: "#a5f3fc", features: ["🚿", "❄️"] },
-    { id: "r_1784568564704", number: "Habitación 211", roomName: "Parte Nova", type: "room", bedConfig: "🛏️ 90cm + 🛏️ 90cm", zoneColor: "#a5f3fc", features: ["🚿", "❄️"] },
-    { id: "r_1784897717024", number: "Habitación fantasma 1", roomName: "Fantasma", type: "room", bedConfig: "🛏️ 150cm", zoneColor: "#fecaca", features: [] }
-  ];
-
-  function loadServerStorage(): { configs: Record<string, any>; dailyData: Record<string, Record<string, any[]>> } {
-    try {
-      if (fs.existsSync(STORAGE_FILE)) {
-        return JSON.parse(fs.readFileSync(STORAGE_FILE, "utf8"));
+      if (!response.ok) {
+        console.error("Telegram HTTP", response.status, await response.text());
+        return res.status(502).json({ error: "Non se puido enviar a mensaxe a Telegram." });
       }
-    } catch (e) {
-      console.error("Error reading server_storage.json:", e);
-    }
-    return {
-      configs: {
-        "establishments/est_1784370423693/": {
-          establishmentName: "Hotel",
-          userEstablishments: [
-            { id: "default", name: "Complexo Xacobeo" },
-            { id: "est_1784370423693", name: "Hotel" }
-          ],
-          baseRooms: DEFAULT_HOTEL_ROOMS,
-          agencies: [],
-          extrasPrices: {},
-          pushConfig: {}
-        }
-      },
-      dailyData: {}
-    };
-  }
-
-  let serverStore = loadServerStorage();
-  function flushServerStorage() {
-    try {
-      fs.writeFileSync(STORAGE_FILE, JSON.stringify(serverStore));
-    } catch (e) {
-      console.error("Error writing server_storage.json:", e);
-    }
-  }
-
-  app.post("/api/storage/get-initial", express.json({ limit: "50mb" }), (req, res) => {
-    try {
-      const { prefix = "", rootPrefix = "", date, clientConfig, clientDayData } = req.body || {};
-      if (clientConfig && Array.isArray(clientConfig.baseRooms) && clientConfig.baseRooms.length > 0 && !serverStore.configs[prefix]) {
-        serverStore.configs[prefix] = clientConfig;
-        flushServerStorage();
-      }
-      if (Array.isArray(clientDayData) && clientDayData.length > 0) {
-        if (!serverStore.dailyData[prefix]) serverStore.dailyData[prefix] = {};
-        if (!serverStore.dailyData[prefix][date]) {
-          serverStore.dailyData[prefix][date] = clientDayData;
-          flushServerStorage();
-        }
-      }
-      const rootConfig = serverStore.configs[rootPrefix] || {};
-      let config = serverStore.configs[prefix] || null;
-      if (!config && prefix.includes("est_1784370423693")) {
-        config = {
-          establishmentName: "Hotel",
-          userEstablishments: [
-            { id: "default", name: "Complexo Xacobeo" },
-            { id: "est_1784370423693", name: "Hotel" }
-          ],
-          baseRooms: DEFAULT_HOTEL_ROOMS,
-          agencies: rootConfig.agencies || [],
-          empregados: rootConfig.empregados || [],
-          credentials: rootConfig.credentials || { user: "admin1", pass: "Xacobeo08", calendarId: "" },
-          extrasPrices: {},
-          pushConfig: {}
-        };
-      }
-      if (config && !config.credentials && rootConfig.credentials) {
-        config.credentials = rootConfig.credentials;
-      }
-      const dayData = (serverStore.dailyData[prefix] && serverStore.dailyData[prefix][date]) ? serverStore.dailyData[prefix][date] : null;
-      res.json({ ok: true, config, rootConfig, dayData });
-    } catch (e: any) {
-      res.status(500).json({ ok: false, error: e.message });
-    }
-  });
-
-  app.post("/api/storage/save-day", express.json({ limit: "50mb" }), (req, res) => {
-    try {
-      const { prefix = "", date, rooms } = req.body || {};
-      if (!date || !Array.isArray(rooms)) return res.status(400).json({ ok: false });
-      if (!serverStore.dailyData[prefix]) serverStore.dailyData[prefix] = {};
-      serverStore.dailyData[prefix][date] = rooms;
-      flushServerStorage();
       res.json({ ok: true });
-    } catch (e: any) {
-      res.status(500).json({ ok: false, error: e.message });
+    } catch (error: any) {
+      console.error("Telegram:", error);
+      res.status(502).json({ error: "Non se puido enviar a mensaxe a Telegram." });
     }
   });
 
-  app.post("/api/storage/save-config", express.json({ limit: "50mb" }), (req, res) => {
-    try {
-      const { prefix = "", rootPrefix = "", config } = req.body || {};
-      if (!config) return res.status(400).json({ ok: false });
-      serverStore.configs[prefix] = config;
-      if (config.userEstablishments || config.agencies || config.empregados || config.credentials) {
-        const rootCfg = serverStore.configs[rootPrefix] || {};
-        if (config.userEstablishments) {
-          rootCfg.establishments = config.userEstablishments;
-          rootCfg.userEstablishments = config.userEstablishments;
-        }
-        if (config.agencies) rootCfg.agencies = config.agencies;
-        if (config.empregados) rootCfg.empregados = config.empregados;
-        if (config.credentials) rootCfg.credentials = config.credentials;
-        serverStore.configs[rootPrefix] = rootCfg;
-      }
-      flushServerStorage();
-      res.json({ ok: true });
-    } catch (e: any) {
-      res.status(500).json({ ok: false, error: e.message });
-    }
-  });
-
-  app.post("/api/parse-import", express.json({limit: '50mb'}), async (req, res) => {
+  app.post("/api/parse-import", express.json({ limit: "1mb" }), requireAuth, async (req, res) => {
     try {
       const { text, baseRooms } = req.body;
       if (!text) return res.status(400).json({ error: "Missing text" });
@@ -312,7 +271,7 @@ ${text.substring(0, 15000)}` }] }
   });
 
   
-  app.post("/api/generate-reply", express.json(), async (req, res) => {
+  app.post("/api/generate-reply", express.json({ limit: "256kb" }), requireAuth, async (req, res) => {
     try {
       const { emailData } = req.body;
       if (!emailData) return res.status(400).json({ error: "Missing emailData" });

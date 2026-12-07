@@ -17,7 +17,8 @@ window.syncIcalReservations = async function(silent = false) {
             for (const room of roomsWithIcal) {
                 try {
                     const proxyUrl = "/api/proxy-ical?url=" + encodeURIComponent(room.icalUrl.trim() + (room.icalUrl.includes("?") ? "&" : "?") + "_t=" + Date.now());
-                    const res = await fetch(proxyUrl);
+                    const headers = (typeof window.apiAuthHeaders === 'function') ? await window.apiAuthHeaders() : {};
+                    const res = await fetch(proxyUrl, { headers });
                     if (!res.ok) throw new Error("Erro na petición HTTP");
                     const data = await res.json();
                     
@@ -42,7 +43,7 @@ window.syncIcalReservations = async function(silent = false) {
                             if (nights <= 0) return;
                             
                             // Format YYYY-MM-DD
-                            const checkInStr = startDate.toISOString().split('T')[0];
+                            const checkInStr = (typeof window.madridDateString === 'function') ? window.madridDateString(startDate) : startDate.toISOString().slice(0, 10);
                             
                             // Check if past
                             if (endDate <= today) return; // Skip past events
