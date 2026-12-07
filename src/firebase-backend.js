@@ -1,20 +1,23 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInAnonymously } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, collection, getDocs, updateDoc, query, where, orderBy, addDoc, enableIndexedDbPersistence } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs, updateDoc, query, where, orderBy, addDoc, documentId, onSnapshot } from 'firebase/firestore';
+import firebaseAppletConfig from '../firebase-applet-config.json';
 
 const firebaseConfig = {
-  projectId: "tarefas-complexo",
-  appId: "1:505162152462:web:36fa4854465bfd28541a5f",
-  apiKey: "AIzaSyAQvhe-dIo8GezwOrd8lKagZxel1SSBSW8",
-  authDomain: "tarefas-complexo.firebaseapp.com",
-  firestoreDatabaseId: "ai-studio-generated-7f348efa-1b24-4897-9746-18d7a6eacd36",
-  storageBucket: "tarefas-complexo.firebasestorage.app",
-  messagingSenderId: "505162152462",
-  measurementId: ""
+  ...firebaseAppletConfig,
+  firestoreDatabaseId: firebaseAppletConfig.firestoreDatabaseId || "ai-studio-planningcomplexo-7f348efa-1b24-4897-9746-18d7a6eacd36"
 };
+
+let _memConfigCache = {};
+let _memConfigTime = 0;
+let _memDailyCache = {};
+let _memChatMessages = [];
+let _chatUnsubscribe = null;
+let _oldDbQuotaExceeded = false;
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const oldDb = getFirestore(app, "ai-studio-generated-7f348efa-1b24-4897-9746-18d7a6eacd36");
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 provider.addScope('https://www.googleapis.com/auth/calendar.events');
@@ -23,6 +26,23 @@ provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
 let authResolved = false;
 let googleAccessToken = null;
 try {
+  // Limpar todas as claves planing_day_* e cached_app_config* de localStorage
+  // que encheron o límite de 5MB do navegador e provocaban datos antigos/borrados
+  const keysToRemove = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && (k.startsWith('planing_day_') || k.startsWith('cached_app_config'))) {
+      keysToRemove.push(k);
+    }
+  }
+  keysToRemove.forEach(k => {
+    try { localStorage.removeItem(k); } catch(e) {}
+  });
+  if (!localStorage.getItem('creds_xacobeo_admin_v1')) {
+    localStorage.setItem('cached_credentials', JSON.stringify({ user: 'xacobeo', pass: 'admin' }));
+    localStorage.setItem('creds_xacobeo_admin_v1', '1');
+  }
+  localStorage.setItem('localMode', 'true');
   googleAccessToken = localStorage.getItem('google_access_token');
   if (googleAccessToken === 'null' || googleAccessToken === 'undefined' || googleAccessToken === '') googleAccessToken = null;
   const tokenTime = localStorage.getItem('google_access_token_time');
@@ -74,19 +94,17 @@ function handleFirestoreError(error, operationType, path) {
 }
 
 const getTenantPrefix = () => {
-  let prefix = '';
-  const user = auth.currentUser;
-  if (!localMode && user && user.email !== 'complexoxacobeo@gmail.com') {
-    prefix = `tenants/${user.uid}/`;
-  }
-  let estId = localStorage.getItem('currentEstablishmentId') || 'default';
+  let estId = 'default';
+  try {
+    estId = localStorage.getItem('currentEstablishmentId') || 'default';
+  } catch(e) {}
   if (estId !== 'default') {
-    prefix += `establishments/${estId}/`;
+    return `establishments/${estId}/`;
   }
-  return prefix;
+  return '';
 };
 
-let localMode = localStorage.getItem('localMode') === 'true';
+let localMode = true;
 
 export const firebaseBackend = {
   validarQR: async (date, qrId, type, qty, user) => {
@@ -132,155 +150,189 @@ export const firebaseBackend = {
   getGoogleAccessToken: () => googleAccessToken,
   doEmailLogin: async (email, password) => {
     try {
-      const lowerEmail = email.toLowerCase();
-      
-      // 1. Check hardcoded credentials instantly (0ms)
-      if ((lowerEmail === 'xacobeo07@xacobeo.com' && password === 'Xacobeo07') || 
-          (lowerEmail === 'admin@xacobeo.com' && password === 'admin') ||
-          (lowerEmail === 'complexoxacobeo@gmail.com' && password === 'Xacobeo07')) {
-        localMode = true; localStorage.setItem('localMode', 'true');
-        return { uid: 'local', email: email };
-      }
+      const lowerEmail = (email || '').trim().toLowerCase();
+      const inputUser = lowerEmail.replace(/@xacobeo\.com$/, '');
+      const cleanPass = (password || '').trim();
 
-      // 2. Check cached credentials from localStorage instantly (0ms)
-      try {
-        const cachedCredsStr = localStorage.getItem('cached_credentials');
-        if (cachedCredsStr) {
-          const cachedCreds = JSON.parse(cachedCredsStr);
-          if (cachedCreds && cachedCreds.user && cachedCreds.pass) {
-            const expectedEmail = (cachedCreds.user + "@xacobeo.com").toLowerCase();
-            const expectedEmailAlt = cachedCreds.user.toLowerCase().includes('@') ? cachedCreds.user.toLowerCase() : '';
-            if ((lowerEmail === expectedEmail || (expectedEmailAlt && lowerEmail === expectedEmailAlt)) && password === cachedCreds.pass) {
-              localMode = true; localStorage.setItem('localMode', 'true');
-              return { uid: 'local', email: email };
-            }
-          }
-        }
-      } catch (cacheErr) {
-        console.warn("Could not parse cached credentials", cacheErr);
-      }
-
-      // 3. Try fetching live config/main to check custom credentials FIRST
-      // This is much faster than waiting for a failing Firebase Auth call.
+      // 1. Check live config/main in Firestore first so password changes take effect immediately
       let config = null;
       try {
-        const configDoc = await getDoc(doc(db, "config/main"));
+        const configDoc = await getDoc(doc(db, "config", "main"));
         config = configDoc.exists() ? configDoc.data() : null;
       } catch (dbErr) {
         console.warn("Could not fetch config/main for credentials check", dbErr);
       }
 
-      if (config && config.credentials) {
-        const expectedEmail = (config.credentials.user + "@xacobeo.com").toLowerCase();
-        const expectedEmailAlt = config.credentials.user.toLowerCase().includes('@') ? config.credentials.user.toLowerCase() : '';
-        if ((lowerEmail === expectedEmail || (expectedEmailAlt && lowerEmail === expectedEmailAlt)) && password === config.credentials.pass) {
+      if (config && config.credentials && config.credentials.user && config.credentials.pass) {
+        const cfgUser = String(config.credentials.user).trim().toLowerCase().replace(/@xacobeo\.com$/, '');
+        const cfgPass = String(config.credentials.pass).trim();
+        if ((inputUser === cfgUser || lowerEmail === cfgUser) && (password === config.credentials.pass || cleanPass === cfgPass)) {
           try {
             localStorage.setItem('cached_credentials', JSON.stringify(config.credentials));
+            localStorage.setItem('localMode', 'true');
           } catch (e) {}
-          localMode = true; localStorage.setItem('localMode', 'true');
+          localMode = true;
           return { uid: 'local', email: email };
         }
       }
 
-      // 4. Fallback to Firebase Auth (this will run for non-local/tenant users)
+      // 2. Check cached credentials from localStorage
       try {
-        const safePassword = password.length < 6 ? password + password : password;
-        const result = await signInWithEmailAndPassword(auth, email, safePassword);
-        localMode = false; localStorage.setItem('localMode', 'false');
-        return result.user;
-      } catch (authError) {
-        throw new Error("Credenciais incorrectas");
+        const cachedCredsStr = localStorage.getItem('cached_credentials');
+        if (cachedCredsStr) {
+          const cachedCreds = JSON.parse(cachedCredsStr);
+          if (cachedCreds && cachedCreds.user && cachedCreds.pass) {
+            const cUser = String(cachedCreds.user).trim().toLowerCase().replace(/@xacobeo\.com$/, '');
+            const cPass = String(cachedCreds.pass).trim();
+            if ((inputUser === cUser || lowerEmail === cUser) && (password === cachedCreds.pass || cleanPass === cPass)) {
+              localMode = true;
+              return { uid: 'local', email: email };
+            }
+          }
+        }
+      } catch (cacheErr) {}
+
+      // 3. Built-in fallback credentials (xacobeo / admin)
+      if ((inputUser === 'xacobeo' && cleanPass === 'admin') ||
+          (inputUser === 'admin' && cleanPass === 'admin') ||
+          (lowerEmail === 'complexoxacobeo@gmail.com' && cleanPass === 'admin')) {
+        localMode = true;
+        try { localStorage.setItem('localMode', 'true'); } catch(e) {}
+        return { uid: 'local', email: email };
       }
+
+      throw new Error("Credenciais incorrectas");
     } catch(e) {
       throw e;
     }
   },
-  doEmailRegister: async (email, password) => {
-    const safePassword = password.length < 6 ? password + password : password;
+  saveCredentials: async (newUser, newPass) => {
+    const cleanUser = String(newUser || 'xacobeo').trim();
+    const cleanPass = String(newPass || 'admin').trim();
+    const creds = { user: cleanUser, pass: cleanPass, calendarId: '' };
     try {
-      const result = await createUserWithEmailAndPassword(auth, email, safePassword);
-      return result.user;
-    } catch(e) {
-      throw e;
-    }
+      localStorage.setItem('cached_credentials', JSON.stringify(creds));
+    } catch(e) {}
+    await ensureAuth();
+    await Promise.all([
+      setDoc(doc(db, "config", "main"), { credentials: creds }, { merge: true }),
+      setDoc(doc(db, "establishments/est_1784370423693/config", "main"), { credentials: creds }, { merge: true }).catch(() => {})
+    ]);
+    _memConfigCache = {};
+    _memConfigTime = 0;
+    return { success: true, credentials: creds };
+  },
+  doEmailRegister: async (email, password) => {
+    const cleanUser = String(email || 'xacobeo').trim().replace(/@xacobeo\.com$/i, '');
+    const cleanPass = String(password || 'admin').trim();
+    await firebaseBackend.saveCredentials(cleanUser, cleanPass);
+    return { uid: 'local', email };
   },
   getInitialData: async (date) => {
     try {
-      let rootPrefix = '';
-      const user = auth.currentUser;
-      if (!localMode && user && user.email !== 'complexoxacobeo@gmail.com') {
-        rootPrefix = `tenants/${user.uid}/`;
-      }
+      const rootPrefix = '';
       const prefix = getTenantPrefix();
-
-      // 1. Check local mirror first
-      let localDayData = null;
-      try {
-        const cached = localStorage.getItem(`planing_day_${prefix}_${date}`);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            localDayData = parsed;
-          }
-        }
-      } catch(e) {}
+      const memDayKey = `${prefix}|${date}`;
 
       let rootConfig = {};
       let config = null;
       let dayData = null;
+      let firestoreFailed = false;
+      let dayDocExists = false;
+      let configDocExists = false;
 
       try {
         await ensureAuth();
-        const rootConfigReq = getDoc(doc(db, rootPrefix ? rootPrefix.replace(/\/$/, '') : "config", rootPrefix ? "config/main" : "main"));
-        const configReq = prefix === rootPrefix ? rootConfigReq : getDoc(doc(db, prefix ? prefix.replace(/\/$/, '') : "config", prefix ? "config/main" : "main"));
-        const dayReq = getDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date));
+        const now = Date.now();
+        const cacheKey = `${rootPrefix}|${prefix}`;
+        let rootConfigDoc = null;
+        let configDoc = null;
+        let dayDoc = null;
 
-        const [rootConfigDoc, configDoc, dayDoc] = await Promise.all([rootConfigReq, configReq, dayReq]);
+        if (_memConfigCache[cacheKey] && (now - _memConfigTime < 60000)) {
+          rootConfig = _memConfigCache[cacheKey].rootConfig;
+          config = JSON.parse(JSON.stringify(_memConfigCache[cacheKey].config));
+          configDocExists = true;
+          dayDoc = await getDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date));
+        } else {
+          const rootConfigReq = getDoc(doc(db, "config", "main"));
+          const configReq = prefix === rootPrefix ? rootConfigReq : getDoc(doc(db, prefix.replace(/\/$/, ''), "config/main"));
+          const dayReq = getDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date));
 
-        rootConfig = rootConfigDoc.exists() ? rootConfigDoc.data() : {};
-        const userEstablishments = rootConfig.establishments || rootConfig.userEstablishments || [{id: 'default', name: 'Recepción'}];
-        
-        config = configDoc.exists() ? configDoc.data() : null;
-        if (config) {
-          config.userEstablishments = userEstablishments;
-          config.empregados = rootConfig.empregados || config.empregados || [];
-          if (config.credentials) {
-            try {
-              localStorage.setItem('cached_credentials', JSON.stringify(config.credentials));
-            } catch (e) {}
+          [rootConfigDoc, configDoc, dayDoc] = await Promise.all([rootConfigReq, configReq, dayReq]);
+
+          rootConfig = rootConfigDoc.exists() ? rootConfigDoc.data() : {};
+          const defaultEsts = [
+            { name: 'Complexo Xacobeo', id: 'default' },
+            { name: 'Hotel', id: 'est_1784370423693' }
+          ];
+          const rawEsts = rootConfig.establishments || rootConfig.userEstablishments;
+          const userEstablishments = (Array.isArray(rawEsts) && rawEsts.length >= 2) ? rawEsts : defaultEsts;
+          
+          configDocExists = configDoc.exists();
+          config = configDocExists ? configDoc.data() : null;
+          if (config) {
+            config.userEstablishments = userEstablishments;
+            config.empregados = rootConfig.empregados || config.empregados || [];
+            if (rootConfig.credentials) {
+              config.credentials = rootConfig.credentials;
+            }
+            if (config.credentials) {
+              try {
+                localStorage.setItem('cached_credentials', JSON.stringify(config.credentials));
+              } catch (e) {}
+            }
+            if (rootConfig.agencies) {
+                config.agencies = rootConfig.agencies;
+            }
+            _memConfigCache[cacheKey] = { rootConfig, config };
+            _memConfigTime = now;
           }
-          if (rootConfig.agencies) {
-              config.agencies = rootConfig.agencies;
-          }
-          try {
-            localStorage.setItem('cached_app_config', JSON.stringify(config));
-          } catch(e) {}
         }
         
-        dayData = dayDoc.exists() ? dayDoc.data().rooms : null;
+        dayDocExists = !!(dayDoc && dayDoc.exists());
+        dayData = dayDocExists ? dayDoc.data().rooms : null;
       } catch(fsErr) {
+        firestoreFailed = true;
         console.warn("Firestore getDoc aviso (cota/conexión):", fsErr.message);
       }
 
-      // If config was not loaded from server, try local cache
       if (!config) {
-        try {
-          const cachedCfg = localStorage.getItem('cached_app_config');
-          if (cachedCfg) config = JSON.parse(cachedCfg);
-        } catch(e) {}
-        if (!config) {
-          config = { baseRooms: [], agencies: [], credentials: {user:'Xacobeo07', pass:'Xacobeo07'}, extrasPrices: {}, pushConfig: {} };
+        const cacheKey = `${rootPrefix}|${prefix}`;
+        if (_memConfigCache[cacheKey] && _memConfigCache[cacheKey].config) {
+          config = JSON.parse(JSON.stringify(_memConfigCache[cacheKey].config));
+        } else {
+          config = {
+            baseRooms: [],
+            agencies: [],
+            userEstablishments: [
+              { name: 'Complexo Xacobeo', id: 'default' },
+              { name: 'Hotel', id: 'est_1784370423693' }
+            ],
+            credentials: { user: 'xacobeo', pass: 'admin' },
+            extrasPrices: {},
+            pushConfig: {}
+          };
         }
       }
 
-      // If server dayData is empty or unavailable, use localDayData
-      if ((!dayData || dayData.length === 0) && localDayData && localDayData.length > 0) {
-        dayData = localDayData;
-      } else if (dayData && dayData.length > 0) {
-        // Keep local mirror updated
+      if (dayDocExists && Array.isArray(dayData)) {
+        _memDailyCache[memDayKey] = JSON.parse(JSON.stringify(dayData));
+      } else if (firestoreFailed && _memDailyCache[memDayKey]) {
+        dayData = JSON.parse(JSON.stringify(_memDailyCache[memDayKey]));
+      } else if (!firestoreFailed && !dayDocExists && !_oldDbQuotaExceeded) {
         try {
-          localStorage.setItem(`planing_day_${prefix}_${date}`, JSON.stringify(dayData));
-        } catch(e) {}
+          const oldDayDoc = await getDoc(doc(oldDb, prefix ? `${prefix}dailyData` : "dailyData", date));
+          if (oldDayDoc.exists() && Array.isArray(oldDayDoc.data().rooms)) {
+            dayData = oldDayDoc.data().rooms;
+            _memDailyCache[memDayKey] = JSON.parse(JSON.stringify(dayData));
+            setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date), { rooms: dayData }).catch(() => {});
+          }
+        } catch (oldErr) {
+          if (oldErr && (oldErr.code === 'resource-exhausted' || String(oldErr.message).includes('Quota'))) {
+            _oldDbQuotaExceeded = true;
+          }
+        }
       }
 
       if (!dayData) dayData = [];
@@ -292,28 +344,24 @@ export const firebaseBackend = {
               }
           });
       }
-      return { config, dayData };
+      return { config, dayData, firestoreFailed };
 
     } catch(e) {
       console.error("Erro en getInitialData:", e);
-      return { config: { baseRooms: [], agencies: [] }, dayData: [] };
+      return { config: { baseRooms: [], agencies: [] }, dayData: [], firestoreFailed: true };
     }
   },
   saveDayData: async (date, json) => {
     try {
       const prefix = getTenantPrefix();
-      // 1. Sempre gardar en local mirror inmediatamente para non perder ningún dato
-      try {
-        localStorage.setItem(`planing_day_${prefix}_${date}`, json);
-        localStorage.setItem(`planing_day_time_${prefix}_${date}`, Date.now().toString());
-      } catch(e) {}
+      const parsedRooms = JSON.parse(json);
+      _memDailyCache[`${prefix}|${date}`] = parsedRooms;
 
-      // 2. Tentar persistencia en Firestore (se a cota está esgotada, non romper)
       try {
         await ensureAuth();
-        await setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date), { rooms: JSON.parse(json) });
+        await setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date), { rooms: parsedRooms });
       } catch(fsErr) {
-        console.warn("Firestore setDoc aviso (cota esgotada ou offline), datos asegurados localmente:", fsErr.message);
+        console.warn("Firestore setDoc aviso:", fsErr.message);
       }
       return true;
     } catch(e) {
@@ -338,21 +386,62 @@ export const firebaseBackend = {
         curr.setDate(curr.getDate() + 1);
       }
 
+      await ensureAuth();
+      const cacheKey = `|${prefix}`;
+      let baseRooms = (_memConfigCache[cacheKey] && _memConfigCache[cacheKey].config && _memConfigCache[cacheKey].config.baseRooms) || [];
+      if (baseRooms.length === 0) {
+        try {
+          const cfgDoc = await getDoc(doc(db, prefix ? prefix.replace(/\/$/, '') : "config", prefix ? "config/main" : "main"));
+          if (cfgDoc.exists()) baseRooms = cfgDoc.data().baseRooms || [];
+        } catch(e) {}
+      }
+
       for (const dStr of dates) {
+        // Se dStr xa é checkInDateStr e xa foi gardado por saveDayData en memoria, non sobrescribir o día completo con datos parciais
+        if (checkInDateStr && dStr === checkInDateStr && _memDailyCache[`${prefix}|${dStr}`] && _memDailyCache[`${prefix}|${dStr}`].length > 0) {
+          continue;
+        }
+
         let rooms = [];
         try {
-          const cached = localStorage.getItem(`planing_day_${prefix}_${dStr}`);
-          if (cached) rooms = JSON.parse(cached);
-        } catch(e) {}
-
-        if (!rooms || rooms.length === 0) {
-          try {
-            await ensureAuth();
-            const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", dStr);
-            const dayDoc = await getDoc(dayRef);
-            if (dayDoc.exists()) rooms = dayDoc.data().rooms || [];
-          } catch(e) {}
+          const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", dStr);
+          const dayDoc = await getDoc(dayRef);
+          if (dayDoc.exists() && Array.isArray(dayDoc.data().rooms)) {
+            rooms = dayDoc.data().rooms;
+          }
+        } catch(e) {
+          if (_memDailyCache[`${prefix}|${dStr}`]) {
+            rooms = JSON.parse(JSON.stringify(_memDailyCache[`${prefix}|${dStr}`]));
+          }
         }
+
+        // Garantir estrutura completa de baseRooms se o día era novo ou incompleto
+        baseRooms.forEach(base => {
+          if (base.type === 'hostel') {
+            for (let j = 1; j <= (base.totalBeds || 16); j++) {
+              let literaNum = Math.ceil(j / 2);
+              let isTop = (j % 2 === 0);
+              let bedCode = `${literaNum}${isTop ? 'A' : 'B'}`;
+              let bedObjId = `${base.id}_${bedCode}`;
+              if (!rooms.find(d => d.id === bedObjId)) {
+                rooms.push({
+                  id: bedObjId, baseId: base.id, number: base.number, bedId: bedCode, roomName: base.roomName, type: 'bed', bedCode: bedCode, status: 'free', price: base.bedPrice || 15,
+                  clientName: '', guests: 1, agency: '', checkIn: '', checkOut: '', paidCash: 0, paidCard: 0, paidAgency: 0, paidTransfer: 0, accountSettled: false, observations: '', cleaningStatus: 'clean', groupId: '',
+                  services: { breakfast: {qty:0, price:0}, dinner: {qty:0, price:0}, picnic: {qty:0, price:0}, halfBoard: {qty:0, price:0}, fullBoard: {qty:0, price:0}, laundry: {active:false, price:0}, mochilas: {qty:0, price:0}, outros: {qty:0, price:0}, parking: false, taxi: false }
+                });
+              }
+            }
+          } else {
+            if (!rooms.find(d => d.id === base.id)) {
+              rooms.push({
+                id: base.id, baseId: base.id, number: base.number, roomName: base.roomName, type: base.type, status: 'free', price: 0,
+                clientName: '', guests: 1, agency: '', checkIn: '', checkOut: '', paidCash: 0, paidCard: 0, paidAgency: 0, paidTransfer: 0, accountSettled: false, observations: '', cleaningStatus: 'clean', groupId: '',
+                services: { breakfast: {qty:0, price:0}, dinner: {qty:0, price:0}, picnic: {qty:0, price:0}, halfBoard: {qty:0, price:0}, fullBoard: {qty:0, price:0}, laundry: {active:false, price:0}, mochilas: {qty:0, price:0}, outros: {qty:0, price:0}, parking: false, taxi: false },
+                features: base.features || [], bedConfig: base.bedConfig, zoneColor: base.zoneColor
+              });
+            }
+          }
+        });
 
         updatedRooms.forEach(ur => {
           const idx = rooms.findIndex(r => r.id === ur.id);
@@ -363,15 +452,9 @@ export const firebaseBackend = {
           }
         });
 
-        // Always save to localStorage immediately
-        try {
-          localStorage.setItem(`planing_day_${prefix}_${dStr}`, JSON.stringify(rooms));
-          localStorage.setItem(`planing_day_time_${prefix}_${dStr}`, Date.now().toString());
-        } catch(e) {}
+        _memDailyCache[`${prefix}|${dStr}`] = rooms;
 
-        // Try writing to Firestore
         try {
-          await ensureAuth();
           const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", dStr);
           await setDoc(dayRef, { rooms: rooms });
         } catch(fsErr) {
@@ -387,8 +470,8 @@ export const firebaseBackend = {
   saveAppConfig: async (json) => {
     try {
       const data = JSON.parse(json);
+      const prefix = getTenantPrefix();
       try {
-        localStorage.setItem('cached_app_config', json);
         if (data.credentials) {
           localStorage.setItem('cached_credentials', JSON.stringify(data.credentials));
         }
@@ -396,21 +479,18 @@ export const firebaseBackend = {
 
       try {
         await ensureAuth();
-        if (data.userEstablishments || data.agencies) {
-          let rootPrefix = '';
-          const user = auth.currentUser;
-          if (!localMode && user && user.email !== 'complexoxacobeo@gmail.com') {
-            rootPrefix = `tenants/${user.uid}/`;
-          }
+        if (data.userEstablishments || data.agencies || data.credentials) {
           const updates = {};
           if (data.userEstablishments) updates.establishments = data.userEstablishments;
           if (data.agencies) updates.agencies = data.agencies;
           if (data.empregados) updates.empregados = data.empregados;
-          await setDoc(doc(db, rootPrefix ? rootPrefix.replace(/\/$/, '') : "config", rootPrefix ? "config/main" : "main"), updates, { merge: true });
+          if (data.credentials) updates.credentials = data.credentials;
+          await setDoc(doc(db, "config", "main"), updates, { merge: true });
         }
 
-        const prefix = getTenantPrefix();
         await setDoc(doc(db, prefix ? prefix.replace(/\/$/, '') : "config", prefix ? "config/main" : "main"), data);
+        _memConfigCache = {};
+        _memConfigTime = 0;
       } catch(fsErr) {
         console.warn("Firestore saveAppConfig aviso:", fsErr.message);
       }
@@ -433,11 +513,7 @@ export const firebaseBackend = {
             dates.push(d.toISOString().split('T')[0]);
         }
         for (const date of dates) {
-            let dia = [];
-            try {
-              const cached = localStorage.getItem(`planing_day_${prefix}_${date}`);
-              if (cached) dia = JSON.parse(cached);
-            } catch(e) {}
+            let dia = _memDailyCache[`${prefix}|${date}`] ? JSON.parse(JSON.stringify(_memDailyCache[`${prefix}|${date}`])) : [];
 
             try {
               await ensureAuth();
@@ -459,10 +535,7 @@ export const firebaseBackend = {
                     }
                 }
                 if (modified) {
-                    try {
-                        localStorage.setItem(`planing_day_${prefix}_${date}`, JSON.stringify(dia));
-                        localStorage.setItem(`planing_day_time_${prefix}_${date}`, Date.now().toString());
-                    } catch(e) {}
+                    _memDailyCache[`${prefix}|${date}`] = dia;
                     try {
                         await ensureAuth();
                         const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", date);
@@ -490,11 +563,7 @@ export const firebaseBackend = {
           dates.push(d.toISOString().split('T')[0]);
       }
       for (const date of dates) {
-          let dia = [];
-          try {
-            const cached = localStorage.getItem(`planing_day_${prefix}_${date}`);
-            if (cached) dia = JSON.parse(cached);
-          } catch(e) {}
+          let dia = _memDailyCache[`${prefix}|${date}`] ? JSON.parse(JSON.stringify(_memDailyCache[`${prefix}|${date}`])) : [];
 
           try {
             await ensureAuth();
@@ -525,10 +594,7 @@ export const firebaseBackend = {
                   }
               }
               if (modified) {
-                  try {
-                      localStorage.setItem(`planing_day_${prefix}_${date}`, JSON.stringify(dia));
-                      localStorage.setItem(`planing_day_time_${prefix}_${date}`, Date.now().toString());
-                  } catch(e) {}
+                  _memDailyCache[`${prefix}|${date}`] = dia;
                   try {
                       await ensureAuth();
                       const dayRef = doc(db, prefix ? `${prefix}dailyData` : "dailyData", date);
@@ -721,10 +787,7 @@ export const firebaseBackend = {
                   if (!room.services.laundry) room.services.laundry = {active:false, price:0};
               }
           });
-          try {
-              localStorage.setItem(`planing_day_${prefix}_${dates[i]}`, JSON.stringify(dia));
-              localStorage.setItem(`planing_day_time_${prefix}_${dates[i]}`, Date.now().toString());
-          } catch(e) {}
+          _memDailyCache[`${prefix}|${dates[i]}`] = dia;
           try {
               await setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", dates[i]), { rooms: dia });
           } catch(fsErr) {
@@ -785,10 +848,7 @@ export const firebaseBackend = {
                 }
             });
             if (modified) {
-                try {
-                    localStorage.setItem(`planing_day_${prefix}_${dates[i]}`, JSON.stringify(dia));
-                    localStorage.setItem(`planing_day_time_${prefix}_${dates[i]}`, Date.now().toString());
-                } catch(e) {}
+                _memDailyCache[`${prefix}|${dates[i]}`] = dia;
                 try {
                     await setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", dates[i]), { rooms: dia });
                 } catch(fsErr) {
@@ -1016,7 +1076,9 @@ obterIncidencias: async () => {
       await ensureAuth();
       const prefix = getTenantPrefix();
       const colName = prefix ? `${prefix}dailyData` : "dailyData";
-      const q = query(collection(db, colName));
+      const q = (startDate && endDate)
+        ? query(collection(db, colName), where(documentId(), '>=', startDate), where(documentId(), '<=', endDate))
+        : query(collection(db, colName));
       const snap = await getDocs(q);
       let res = [];
       snap.forEach(d => {
@@ -1026,8 +1088,6 @@ obterIncidencias: async () => {
               if (data.rooms) {
                   data.rooms.forEach(r => {
                       if (r.status !== 'free' && r.clientName) {
-                          // Only include records that check-in on this date to avoid duplicates, OR if we want daily revenue we could aggregate differently.
-                          // Usually a reservation spans multiple days, if we show all days they multiply. Let's show only on checkIn date.
                           if (r.checkIn === date || !r.checkIn) {
                               let row = { ...r, dataRexistro: date };
                               res.push(row);
@@ -1057,6 +1117,84 @@ obterIncidencias: async () => {
         console.error(e);
       }
       throw e;
+    }
+  },
+  subscribePmsChat: (onMessagesUpdate) => {
+    try {
+      if (_chatUnsubscribe) {
+        try { _chatUnsubscribe(); } catch (e) {}
+        _chatUnsubscribe = null;
+      }
+      const chatDocRef = doc(db, "pmsChat", "global");
+      _chatUnsubscribe = onSnapshot(chatDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data() || {};
+          const msgs = Array.isArray(data.messages) ? data.messages : [];
+          _memChatMessages = msgs;
+          if (typeof onMessagesUpdate === 'function') {
+            onMessagesUpdate(msgs);
+          }
+        } else {
+          _memChatMessages = [];
+          if (typeof onMessagesUpdate === 'function') {
+            onMessagesUpdate([]);
+          }
+        }
+      }, (err) => {
+        console.warn("Aviso no listener de chat PMS:", err?.message || err);
+      });
+      return _chatUnsubscribe;
+    } catch (e) {
+      console.warn("Erro ao subscribir ao chat PMS:", e);
+      return null;
+    }
+  },
+  sendPmsChatMessage: async (msgObj) => {
+    try {
+      await ensureAuth();
+      const chatDocRef = doc(db, "pmsChat", "global");
+      let currentMsgs = Array.isArray(_memChatMessages) ? [..._memChatMessages] : [];
+      if (currentMsgs.length === 0) {
+        try {
+          const snap = await getDoc(chatDocRef);
+          if (snap.exists() && Array.isArray(snap.data().messages)) {
+            currentMsgs = [...snap.data().messages];
+          }
+        } catch (e) {}
+      }
+      const newMsg = {
+        id: msgObj.id || ('msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        text: String(msgObj.text || '').trim().slice(0, 600),
+        sender: String(msgObj.sender || 'Recepción').trim().slice(0, 80),
+        establishment: String(msgObj.establishment || 'Complexo Xacobeo').trim().slice(0, 80),
+        timeStr: msgObj.timeStr || new Date().toLocaleTimeString('gl-ES', { hour: '2-digit', minute: '2-digit' }),
+        timestamp: Date.now()
+      };
+      if (!newMsg.text) return { success: false };
+      if (!currentMsgs.some(m => m.id === newMsg.id)) {
+        currentMsgs.push(newMsg);
+      }
+      if (currentMsgs.length > 60) {
+        currentMsgs = currentMsgs.slice(-60);
+      }
+      _memChatMessages = currentMsgs;
+      await setDoc(chatDocRef, { messages: currentMsgs, updatedAt: Date.now() });
+      return { success: true, message: newMsg };
+    } catch (e) {
+      console.warn("Erro enviando mensaxe ao chat PMS:", e);
+      return { success: false, error: e?.message || String(e) };
+    }
+  },
+  clearPmsChat: async () => {
+    try {
+      await ensureAuth();
+      const chatDocRef = doc(db, "pmsChat", "global");
+      _memChatMessages = [];
+      await setDoc(chatDocRef, { messages: [], updatedAt: Date.now() });
+      return { success: true };
+    } catch (e) {
+      console.warn("Erro limpando chat PMS:", e);
+      return { success: false };
     }
   }
 };
@@ -1090,6 +1228,12 @@ class GoogleScriptRun {
     try {
       const user = await firebaseBackend.doEmailRegister(email, password);
       if (this._success) this._success(user);
+    } catch(e) { console.error(e); if(this._failure) this._failure(e); }
+  }
+  async saveCredentials(newUser, newPass) {
+    try {
+      const res = await firebaseBackend.saveCredentials(newUser, newPass);
+      if (this._success) this._success(res);
     } catch(e) { console.error(e); if(this._failure) this._failure(e); }
   }
   async propagarReserva(inD, outD, bedIds, updatedRooms, checkInDateStr) {
