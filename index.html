@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Xacobeo PMS">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Complexo Xacobeo - Complexo Xacobeo</title>
 <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -317,6 +317,232 @@
                 padding-bottom: max(8px, env(safe-area-inset-bottom));
             }
         }
+
+        /* Controis de data e a asa de arrastre só se ven en pantalla táctil.
+           Co rato quedan ocultos e o escritorio non cambia. */
+        .touch-date-nav,
+        .card-drag-handle,
+        .bed-drag-handle,
+        .touch-swipe-hint,
+        #touchActionBar { display: none; }
+
+        /* Pantalla táctil (PDA, monitor táctil). O rato fino non entra aquí. */
+        @media (hover: none), (pointer: coarse) {
+            button,
+            .card-strip-btn,
+            .mobile-status-pill,
+            .mobile-type-pill,
+            .toggle-btn,
+            .feature-btn,
+            .color-swatch,
+            .touch-date-nav,
+            .card-drag-handle,
+            .bed-drag-handle,
+            #mobileBottomNav button,
+            #mainHeader button,
+            #mobileAppHeader button {
+                min-height: 44px;
+                min-width: 44px;
+            }
+            #mainHeader button,
+            #mobileAppHeader button,
+            #mobileBottomNav button,
+            .mobile-status-pill,
+            .mobile-type-pill {
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+            #mainHeader .flex.flex-wrap {
+                gap: 10px;
+            }
+            input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+            select,
+            textarea {
+                font-size: 16px !important;
+                min-height: 44px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+            }
+            input[type="checkbox"],
+            input[type="radio"] {
+                width: 22px;
+                height: 22px;
+                min-width: 22px;
+                min-height: 22px;
+            }
+            label:has(input[type="checkbox"]),
+            label:has(input[type="radio"]) {
+                min-height: 44px;
+                gap: 10px;
+            }
+            #roomGrid { gap: 16px; }
+            .card-strip-btn { min-height: 48px !important; font-size: 13px !important; }
+            .bed-card { min-height: 64px; }
+            .modal [onclick*="closeModal"],
+            .modal .modal-close-hit {
+                min-width: 44px;
+                min-height: 44px;
+            }
+            .modal.active {
+                align-items: flex-end;
+                padding: 0;
+            }
+            .modal.active .modal-content {
+                width: 100%;
+                max-width: 920px;
+                max-height: 94dvh;
+                margin: 0;
+                border-radius: 22px 22px 0 0;
+                overflow: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+            .touch-modal-actions {
+                position: sticky;
+                bottom: 0;
+                z-index: 5;
+                background: rgba(255, 255, 255, 0.96);
+                padding-bottom: max(12px, env(safe-area-inset-bottom));
+            }
+            .touch-modal-actions button { min-height: 48px; }
+            .touch-date-nav,
+            .card-drag-handle,
+            .bed-drag-handle,
+            .touch-swipe-hint { display: inline-flex; }
+            .touch-date-nav {
+                align-items: center;
+                justify-content: center;
+                background: #fff;
+                border: 1px solid #cbd5e1;
+                border-radius: 12px;
+                font-weight: 900;
+                color: #1e293b;
+            }
+            .card-drag-handle,
+            .bed-drag-handle {
+                align-items: center;
+                justify-content: center;
+                position: absolute;
+                z-index: 30;
+                width: 44px;
+                height: 44px;
+                border-radius: 12px;
+                border: 1px solid #cbd5e1;
+                background: rgba(255, 255, 255, 0.92);
+                color: #334155;
+                font-weight: 900;
+                letter-spacing: -2px;
+                touch-action: none;
+                cursor: grab;
+            }
+            .card-drag-handle { top: 8px; left: 8px; }
+            .bed-drag-handle { top: 6px; right: 6px; position: relative; top: auto; right: auto; }
+            #roomGridScroller {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                overscroll-behavior-x: contain;
+                touch-action: pan-y;
+            }
+            #mainHeader .flex.flex-wrap,
+            #mobileAppHeader .overflow-x-auto {
+                -webkit-overflow-scrolling: touch;
+                overscroll-behavior-x: contain;
+            }
+            .touch-swipe-hint {
+                display: block;
+                text-align: center;
+                font-size: 13px;
+                font-weight: 700;
+                color: #475569;
+                margin: 0 0 10px;
+            }
+            #denseToolbars { display: none !important; }
+            #touchActionBar {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+                width: 100%;
+                justify-content: flex-end;
+            }
+            .touch-primary {
+                min-height: 56px;
+                min-width: 148px;
+                padding: 0 18px;
+                border-radius: 16px;
+                font-size: 17px;
+                font-weight: 800;
+                flex: 1 1 148px;
+            }
+            #touchMoreDrawer { display: none; flex: 1 1 100%; }
+            #touchMoreDrawer.open {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+                gap: 8px;
+            }
+            #touchMoreDrawer button {
+                min-height: 52px;
+                font-size: 16px;
+                font-weight: 800;
+                text-align: left;
+                padding: 12px 14px;
+                border-radius: 14px;
+                background: #f8fafc;
+                border: 1px solid #cbd5e1;
+                color: #0f172a;
+            }
+            #touchMoreDrawer .touch-danger {
+                background: #fee2e2;
+                color: #991b1b;
+                border-color: #fecaca;
+            }
+            #globalCountersWrapper {
+                gap: 18px !important;
+                padding: 12px 16px !important;
+            }
+            #globalCountersWrapper span,
+            #globalCountersWrapper div {
+                font-size: 15px !important;
+                letter-spacing: 0.02em !important;
+            }
+            #customShortcutsContainer a {
+                min-height: 48px !important;
+                font-size: 16px !important;
+                padding: 10px 16px !important;
+            }
+            #roomGrid.readable-grid .truncate {
+                white-space: normal !important;
+                overflow: visible !important;
+                text-overflow: clip !important;
+            }
+            #mobileMoreSheet button { min-height: 52px; font-size: 15px !important; }
+            button, .card-strip-btn, .mobile-status-pill { touch-action: manipulation; }
+        }
+
+        /* En PDA e monitores estreitos o menú de arriba non colle: úsase a barra de abaixo. */
+        @media (max-width: 1100px) and (hover: none),
+               (max-width: 1100px) and (pointer: coarse) {
+            #mainHeader, #desktopOffToday, #desktopFilterBar { display: none !important; }
+            #mobileAppHeader { display: block !important; }
+            #mobileBottomNav { display: block !important; }
+            main { padding-bottom: 6.5rem !important; }
+            .modal.active .modal-content { max-width: 100%; border-radius: 20px 20px 0 0; }
+        }
+
+        @media (max-width: 900px) {
+            #libroModal.modal.active,
+            #informesAvanzadosModal.modal.active {
+                padding: 0 !important;
+                align-items: stretch !important;
+            }
+            #libroModal .modal-content,
+            #informesAvanzadosModal .modal-content {
+                width: 100vw !important;
+                max-width: 100vw !important;
+                height: 100dvh !important;
+                max-height: 100dvh !important;
+                margin: 0 !important;
+                border-radius: 0 !important;
+            }
+        }
 </style>
 
   <script>
@@ -548,7 +774,9 @@
                 <select id="headerEstablishmentName" class="text-xl md:text-2xl font-extrabold tracking-tight leading-none bg-transparent outline-none cursor-pointer border-none text-slate-900" onchange="switchEstablishment()"></select>
             
                 <div class="flex items-center gap-2 mt-2">
+                    <button type="button" class="touch-date-nav" onclick="shiftDateByDays(-1)" aria-label="Día anterior">◀</button>
                     <input type="date" id="planingDate" class="text-sm md:text-base font-bold text-blue-700 bg-blue-50/50  border border-blue-200/50  rounded-lg px-2 py-0.5 outline-none cursor-pointer" onchange="changeDate()">
+                    <button type="button" class="touch-date-nav" onclick="shiftDateByDays(1)" aria-label="Día seguinte">▶</button>
                     <span class="text-slate-300">|</span>
                     <div id="receptionistWidget" class="flex items-center gap-2 cursor-pointer bg-slate-50/50   hover:bg-slate-100/50   border border-slate-200/50  px-2 py-1 rounded-full transition" onclick="document.getElementById('empSelectModal').classList.add('active')">
                         <div class="w-6 h-6 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center shrink-0 border border-slate-300/50 ">
@@ -600,10 +828,11 @@
             <!-- Custom Shortcuts -->
             <div id="customShortcutsContainer" class="flex flex-wrap lg:justify-end gap-1.5 empty:hidden"></div>
             
-            <!-- Controls & Notifications -->
+            <!-- Controis densos: só co rato. En pantalla táctil substitúeos #touchActionBar. -->
+            <div id="denseToolbars" class="flex flex-col gap-1.5">
             <div class="flex flex-wrap lg:justify-end gap-1.5">
                 <button onclick="toggleCompactMode()" id="btnCompactMode" class="bg-white/60 hover:bg-white/80 text-slate-900 shadow-md border-white/60 backdrop-blur-md px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors shadow-sm border border-slate-200/50 flex items-center justify-center gap-1.5 shrink-0">
-                    <span>📱</span> <span class="whitespace-nowrap">Vista Móbil</span>
+                    <span>📱</span> <span class="compact-label whitespace-nowrap">Vista grande</span>
                 </button>
                 <button onclick="toggleMainMultiSelect()" id="btnMainMultiSelect" class="bg-white/60 hover:bg-white/80 text-slate-900 shadow-md border-white/60 backdrop-blur-md px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors shadow-sm border border-slate-200/50 flex items-center justify-center gap-1.5 shrink-0">
                     <span>🔀</span> <span class="whitespace-nowrap">Selección Múltiple</span>
@@ -669,6 +898,32 @@
                     <span>🖨️</span> <span>Imprimir</span>
                 </button>
             </div>
+            </div>
+
+            <div id="touchActionBar">
+                <button type="button" onclick="openLibro()" class="touch-primary bg-amber-100 text-orange-900 border border-amber-300">📓 Incidencias</button>
+                <button type="button" onclick="openReparacions()" class="touch-primary bg-red-100 text-red-900 border border-red-300">🛠️ Tarefas</button>
+                <button type="button" onclick="openAlertasMaster()" class="touch-primary bg-yellow-100 text-yellow-900 border border-yellow-300">🔔 Alertas</button>
+                <button type="button" onclick="document.getElementById('voiceModal').classList.add('active')" class="touch-primary bg-purple-100 text-purple-900 border border-purple-300">🎙️ Mensaxes</button>
+                <button type="button" id="btnTouchMore" onclick="toggleTouchMore()" class="touch-primary bg-slate-800 text-white border border-slate-900">☰ Máis</button>
+                <div id="touchMoreDrawer">
+                    <button type="button" onclick="toggleCompactMode(); toggleTouchMore(false)">📱 <span class="compact-label">Vista grande</span></button>
+                    <button type="button" onclick="toggleMainMultiSelect(); toggleTouchMore(false)">🔀 Selección múltiple</button>
+                    <button type="button" onclick="document.getElementById('waModal').classList.add('active'); toggleTouchMore(false)">📱 Notificacións</button>
+                    <button type="button" onclick="printPlanningA4(); toggleTouchMore(false)">🖨️ Imprimir A4</button>
+                    <button type="button" onclick="imprimirPlaningA4(); toggleTouchMore(false)">🖨️ Imprimir</button>
+                    <button type="button" onclick="document.getElementById('importListModal').classList.add('active'); toggleTouchMore(false)">📋 Importar lista</button>
+                    <button type="button" onclick="openQrScanner(); toggleTouchMore(false)">📷 Restaurante QR</button>
+                    <button type="button" onclick="openAdmin(); toggleTouchMore(false)">⚙️ Admin</button>
+                    <button type="button" onclick="openGeminiChat(); toggleTouchMore(false)">✨ IA</button>
+                    <button type="button" onclick="openPedidos(); toggleTouchMore(false)">📦 Pedidos</button>
+                    <button type="button" onclick="openInformesAvanzados(); toggleTouchMore(false)">📊 Informes</button>
+                    <button type="button" onclick="openEmailsWidget(); toggleTouchMore(false)">✉️ Correos</button>
+                    <button type="button" onclick="openPecheCaixa(); toggleTouchMore(false)">💰 Peche caixa</button>
+                    <button type="button" onclick="openPecheQuenda(); toggleTouchMore(false)">📋 Folla quenda</button>
+                    <button type="button" class="touch-danger" onclick="askLimparPlaning()">🗑️ Limpar rexistros…</button>
+                </div>
+            </div>
         </div>
     </header>
 
@@ -703,7 +958,7 @@
     </div>
     
     <!-- Widget de Persoal Librando (Desktop) -->
-    <div class="hidden md:flex mb-4 bg-white/30 backdrop-blur-md border border-white/50 shadow-sm p-3 rounded-2xl shadow-sm border border-slate-200/50 flex-wrap gap-4 items-center">
+    <div id="desktopOffToday" class="hidden md:flex mb-4 bg-white/30 backdrop-blur-md border border-white/50 shadow-sm p-3 rounded-2xl shadow-sm border border-slate-200/50 flex-wrap gap-4 items-center">
         <h3 class="text-sm font-black text-slate-900  flex items-center gap-1.5"><span class="text-xl">🌴</span> Persoal Librando Hoxe:</h3>
         <div class="flex gap-3 flex-wrap" id="persoalLibrandoContainer"></div>
     </div>
@@ -717,7 +972,7 @@
     <main class="flex-1 p-3 md:p-6 pb-28 md:pb-6 bg-slate-100/50 dark: bg-transparent">
         
         <!-- Toolbar de filtros de escritorio (md: e superior) -->
-        <div class="hidden md:flex mb-4 bg-white/30 backdrop-blur-md border border-white/50 shadow-sm p-3 rounded-2xl shadow-sm border border-slate-200/50 flex-wrap gap-3 items-center">
+        <div id="desktopFilterBar" class="hidden md:flex mb-4 bg-white/30 backdrop-blur-md border border-white/50 shadow-sm p-3 rounded-2xl shadow-sm border border-slate-200/50 flex-wrap gap-3 items-center">
             <div class="relative flex-grow min-w-[200px]">
                 <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-800">🔍</span>
                 <input type="text" id="searchInput" oninput="filterGrid()" placeholder="Buscar cliente, cama, habitación..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50/50   border border-slate-200/50  outline-none focus:ring-2 focus:ring-blue-500 font-medium text-sm">
@@ -747,8 +1002,11 @@
             </div>
         </div>
 
+        <p class="touch-swipe-hint">Desliza á esquerda ou á dereita para cambiar de día</p>
+        <div id="roomGridScroller">
         <div id="roomGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 md:gap-5 items-stretch">
             <!-- Renderizado dinámico -->
+        </div>
         </div>
     </main>
 
@@ -889,7 +1147,7 @@
                     <span class="text-amber-500">›</span>
                 </button>
 
-                <button onclick="closeModal('mobileMoreSheet'); openLimparPlaningModal();" class="w-full p-3 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl text-left font-bold text-xs flex items-center justify-between border border-red-200">
+                <button onclick="closeModal('mobileMoreSheet'); askLimparPlaning();" class="w-full p-3 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl text-left font-bold text-xs flex items-center justify-between border border-red-200">
                     <span class="flex items-center gap-2"><span>🗑️</span> Limpar Rexistros do Planing</span>
                     <span class="text-red-400">›</span>
                 </button>
@@ -936,7 +1194,7 @@
                     <p class="text-sm font-bold text-slate-900  mt-1 truncate" id="modalRoomName">Detalle</p>
                 </div>
                 <div class="flex flex-col items-end gap-2 flex-shrink-0">
-                    <button onclick="closeModal('roomModal')" class="bg-red-100 hover:bg-red-200 text-red-700 rounded-full p-2 w-10 h-10 flex items-center justify-center font-black text-2xl transition-colors shadow-sm">&times;</button>
+                    <button onclick="closeModal('roomModal')" class="modal-close-hit bg-red-100 hover:bg-red-200 text-red-700 rounded-full p-2 w-11 h-11 flex items-center justify-center font-black text-2xl transition-colors shadow-sm" aria-label="Pechar">&times;</button>
                     <span id="modalAgencyBadge" class="text-xs text-white px-3 py-1 rounded-full font-bold hidden shadow-sm truncate max-w-[150px]">Axencia</span>
                 </div>
             </div>
@@ -1112,7 +1370,7 @@
                 </div>
             </div>
 
-            <div class="px-4 py-3 md:px-6 md:py-4 border-t border-slate-200/50 bg-white/30 backdrop-blur-md border border-white/50 shadow-sm rounded-b-xl md:rounded-b-2xl flex flex-wrap-reverse sm:flex-nowrap justify-end gap-3 shrink-0">
+            <div class="touch-modal-actions px-4 py-3 md:px-6 md:py-4 border-t border-slate-200/50 bg-white/30 backdrop-blur-md border border-white/50 shadow-sm rounded-b-xl md:rounded-b-2xl flex flex-wrap-reverse sm:flex-nowrap justify-end gap-3 shrink-0">
                 <button type="button" id="btnHostelTransferFooter" onclick="openHostelTransferModalFromRoomModal()" class="hidden w-full sm:w-auto px-5 py-3 bg-blue-100 hover:bg-blue-200 text-blue-800 rounded-xl font-bold transition flex items-center justify-center gap-1.5 mr-auto cursor-pointer">🔄 Cambiar de Habitación</button>
                 <button onclick="liberarHabitacion()" class="w-full sm:w-auto px-6 py-3 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl font-bold transition">🗑️ Baleirar (Cancelar)</button>
                 <button onclick="closeModal('roomModal')" class="w-full sm:w-auto px-6 py-3 bg-white/70 text-slate-900 rounded-xl shadow-sm border border-slate-300 font-bold hover:bg-slate-200 transition">Cancelar</button>
@@ -2923,7 +3181,8 @@
                     /* Removed Gmail Sync */
                 }, 3000);
             }
-            checkLogin(); 
+            checkLogin();
+            initPlanningSwipe();
             
             const hoxe = window.madridToday();
             document.getElementById('planingDate').value = hoxe;
@@ -3378,7 +3637,7 @@
             const grid = document.getElementById('roomGrid');
             if (grid) {
                 if (appState.compactMode) {
-                    grid.className = "grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 2xl:grid-cols-12 gap-2 items-start";
+                    grid.className = "readable-grid grid grid-cols-1 lg:grid-cols-2 gap-4 items-start";
                 } else {
                     grid.className = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5 items-start";
                 }
@@ -3567,11 +3826,21 @@
                             </div>
                         </div>
                     `;
+                    const dragHandle = document.createElement('button');
+                    dragHandle.type = 'button';
+                    dragHandle.className = 'card-drag-handle';
+                    dragHandle.title = 'Mantén pulsado para mover a reserva';
+                    dragHandle.setAttribute('aria-label', 'Mover reserva');
+                    dragHandle.textContent = '⋮⋮';
+                    dragHandle.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); });
+                    wrapper.appendChild(dragHandle);
                     grid.appendChild(wrapper);
 
-                    wrapper.draggable = true;
+                    const coarsePointer = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+                    wrapper.draggable = !coarsePointer;
                     wrapper.addEventListener('dragstart', (e) => {
-                        if (e.target.closest('.card-bottom-strip') || e.target.closest('.border-t')) { e.preventDefault(); return; }
+                        if (coarsePointer) { e.preventDefault(); return; }
+                        if (e.target.closest('.card-bottom-strip') || e.target.closest('.card-drag-handle') || e.target.closest('.border-t')) { e.preventDefault(); return; }
                         dragSourceId = room.id; e.dataTransfer.effectAllowed = 'move';
                         setTimeout(() => wrapper.classList.add('opacity-50'), 0);
                     });
@@ -3593,22 +3862,28 @@
                     let tCardTimer = null;
                     let tCardMoved = false;
 
+                    let cardTouchDrag = false;
                     wrapper.addEventListener('touchstart', (e) => {
-                        if (e.target.closest('.card-bottom-strip') || e.target.closest('.border-t') || e.touches.length > 1) return;
-                        dragSourceId = room.id; tCardMoved = false; 
+                        if (!e.target.closest('.card-drag-handle') || e.touches.length > 1) return;
+                        dragSourceId = room.id; tCardMoved = false; cardTouchDrag = false;
                         tCardTimer = setTimeout(() => {
-                            if (tCardMoved) return; isWidgetDragging = true; if (navigator.vibrate) navigator.vibrate(50); 
+                            if (tCardMoved) return;
+                            cardTouchDrag = true;
+                            isDragging = true;
+                            isWidgetDragging = true;
+                            if (navigator.vibrate) navigator.vibrate(40);
                             const rect = wrapper.getBoundingClientRect(); touchClone = wrapper.cloneNode(true);
                             touchClone.style.position = 'fixed'; touchClone.style.top = rect.top + 'px'; touchClone.style.left = rect.left + 'px';
                             touchClone.style.width = rect.width + 'px'; touchClone.style.height = rect.height + 'px';
                             touchClone.style.opacity = '0.9'; touchClone.style.zIndex = '9999'; touchClone.style.pointerEvents = 'none'; 
                             touchClone.style.transform = 'scale(1.05)'; document.body.appendChild(touchClone);
                             wrapper.classList.add('opacity-40');
-                        }, 350); 
+                        }, 520); 
                     }, {passive: true});
                     
                     wrapper.addEventListener('touchmove', (e) => {
-                        tCardMoved = true; if (!isDragging) { clearTimeout(tCardTimer); return; }
+                        if (!tCardTimer && !cardTouchDrag) return;
+                        if (!cardTouchDrag) { tCardMoved = true; clearTimeout(tCardTimer); return; }
                         e.preventDefault(); const touch = e.touches[0];
                         if (touchClone) { touchClone.style.top = (touch.clientY - touchClone.offsetHeight / 2) + 'px'; touchClone.style.left = (touch.clientX - touchClone.offsetWidth / 2) + 'px'; }
                         const targetEl = document.elementFromPoint(touch.clientX, touch.clientY);
@@ -3617,9 +3892,12 @@
                     }, {passive: false});
                     
                     const endCardTouch = (e) => {
-                        clearTimeout(tCardTimer); 
-                        if (!isWidgetDragging) return; 
-                        isWidgetDragging = false; wrapper.classList.remove('opacity-40');
+                        clearTimeout(tCardTimer);
+                        if (!cardTouchDrag) return;
+                        cardTouchDrag = false;
+                        isWidgetDragging = false;
+                        setTimeout(() => { isDragging = false; }, 350);
+                        wrapper.classList.remove('opacity-40');
                         if (touchClone) { touchClone.remove(); touchClone = null; }
                         const touch = e.changedTouches ? e.changedTouches[0] : null; if (!touch) return;
                         const targetEl = document.elementFromPoint(touch.clientX, touch.clientY);
@@ -3651,14 +3929,33 @@
         function toggleCompactMode() {
             appState.compactMode = !appState.compactMode;
             const btn = document.getElementById('btnCompactMode');
-            if(appState.compactMode) {
-                btn.classList.remove('bg-slate-100/50'); btn.classList.add('bg-indigo-500');
-                btn.classList.remove('text-slate-900'); btn.classList.add('text-white');
-            } else {
-                btn.classList.remove('bg-indigo-500'); btn.classList.add('bg-slate-100/50');
-                btn.classList.remove('text-white'); btn.classList.add('text-slate-900');
+            if (btn) {
+                if(appState.compactMode) {
+                    btn.classList.remove('bg-slate-100/50'); btn.classList.add('bg-indigo-500');
+                    btn.classList.remove('text-slate-900'); btn.classList.add('text-white');
+                } else {
+                    btn.classList.remove('bg-indigo-500'); btn.classList.add('bg-slate-100/50');
+                    btn.classList.remove('text-white'); btn.classList.add('text-slate-900');
+                }
             }
+            document.querySelectorAll('.compact-label').forEach((el) => {
+                el.textContent = appState.compactMode ? 'Vista normal' : 'Vista grande';
+            });
             renderGrid();
+        }
+
+        function toggleTouchMore(force) {
+            const drawer = document.getElementById('touchMoreDrawer');
+            if (!drawer) return;
+            const open = typeof force === 'boolean' ? force : !drawer.classList.contains('open');
+            drawer.classList.toggle('open', open);
+        }
+
+        function askLimparPlaning() {
+            toggleTouchMore(false);
+            cConfirm('Isto abre o borrado de rexistros do planning. Queres continuar?', (ok) => {
+                if (ok) openLimparPlaningModal();
+            });
         }
 
         function openLimparPlaningModal() {
@@ -3976,9 +4273,11 @@
 
             bedCards.forEach(card => {
                 const bedId = card.dataset.id;
-                card.draggable = true;
+                const coarseBed = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+                card.draggable = !coarseBed;
                 
                 card.addEventListener('dragstart', (e) => { 
+                    if (coarseBed) { e.preventDefault(); return; }
                     e.stopPropagation(); dragSourceId = bedId; e.dataTransfer.effectAllowed = 'move'; 
                     setTimeout(() => card.classList.add('opacity-50'), 0); 
                 });
@@ -3997,22 +4296,28 @@
                     if (dragSourceId && dragSourceId !== bedId) executeBedSwap(dragSourceId, bedId); 
                 });
 
+                let bedTouchDrag = false;
                 card.addEventListener('touchstart', (e) => {
-                    if (e.touches.length > 1) return;
-                    dragSourceId = bedId; tMoved = false; 
+                    if (!e.target.closest('.bed-drag-handle') || e.touches.length > 1) return;
+                    dragSourceId = bedId; tMoved = false; bedTouchDrag = false;
                     tTimer = setTimeout(() => {
-                        if (tMoved) return; isWidgetDragging = true; if (navigator.vibrate) navigator.vibrate(50); 
+                        if (tMoved) return;
+                        bedTouchDrag = true;
+                        isDragging = true;
+                        isWidgetDragging = true;
+                        if (navigator.vibrate) navigator.vibrate(40); 
                         const rect = card.getBoundingClientRect(); tClone = card.cloneNode(true);
                         tClone.style.position = 'fixed'; tClone.style.top = rect.top + 'px'; tClone.style.left = rect.left + 'px';
                         tClone.style.width = rect.width + 'px'; tClone.style.height = rect.height + 'px';
                         tClone.style.opacity = '0.9'; tClone.style.zIndex = '9999'; tClone.style.pointerEvents = 'none'; 
                         tClone.style.transform = 'scale(1.05)'; document.body.appendChild(tClone);
                         card.classList.add('opacity-40');
-                    }, 350); 
+                    }, 520); 
                 }, {passive: true});
                 
                 card.addEventListener('touchmove', (e) => {
-                    tMoved = true; if (!isDragging) { clearTimeout(tTimer); return; }
+                    if (!tTimer && !bedTouchDrag) return;
+                    if (!bedTouchDrag) { tMoved = true; clearTimeout(tTimer); return; }
                     e.preventDefault(); const touch = e.touches[0];
                     if (tClone) { tClone.style.top = (touch.clientY - tClone.offsetHeight / 2) + 'px'; tClone.style.left = (touch.clientX - tClone.offsetWidth / 2) + 'px'; }
                     const targetEl = document.elementFromPoint(touch.clientX, touch.clientY);
@@ -4021,9 +4326,12 @@
                 }, {passive: false});
                 
                 card.addEventListener('touchend', (e) => {
-                    clearTimeout(tTimer); 
-                    if (!isWidgetDragging) return; 
-                    isWidgetDragging = false; card.classList.remove('opacity-40');
+                    clearTimeout(tTimer);
+                    if (!bedTouchDrag) return;
+                    bedTouchDrag = false;
+                    isWidgetDragging = false;
+                    setTimeout(() => { isDragging = false; }, 350);
+                    card.classList.remove('opacity-40');
                     if (tClone) { tClone.remove(); tClone = null; }
                     e.preventDefault(); 
                     const touch = e.changedTouches ? e.changedTouches[0] : null; if (!touch) return;
@@ -4038,7 +4346,7 @@
                     }
                 });
                 
-                card.addEventListener('touchcancel', () => { clearTimeout(tTimer); isWidgetDragging = false; card.classList.remove('opacity-40'); if (tClone) { tClone.remove(); tClone = null; }});
+                card.addEventListener('touchcancel', () => { clearTimeout(tTimer); bedTouchDrag = false; isDragging = false; isWidgetDragging = false; card.classList.remove('opacity-40'); if (tClone) { tClone.remove(); tClone = null; }});
             });
 
             const btnMulti = document.getElementById('btnMultiSelect');
@@ -4097,6 +4405,7 @@
                         <div class="flex justify-between items-start w-full mb-1">
                             <div class="text-[10px] font-black uppercase flex gap-1 items-center">
                                 ${badgeTipoHTML}
+                                <button type="button" class="bed-drag-handle pointer-events-auto" title="Mantén pulsado para mover a cama" aria-label="Mover cama" onclick="event.stopPropagation()">⋮⋮</button>
                                 ${!isFree ? `
                                     <button type="button" onclick="event.stopPropagation(); promptMoveHostelBed('${bed.id}')" 
                                             class="pointer-events-auto bg-blue-600 hover:bg-blue-700 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow flex items-center gap-1 transition-transform active:scale-95 cursor-pointer" 
@@ -5984,6 +6293,35 @@
             } catch(e) {
                 el.innerText = currentPlaningDate;
             }
+        }
+
+        function initPlanningSwipe() {
+            const scroller = document.getElementById('roomGridScroller');
+            if (!scroller || scroller.dataset.swipeBound) return;
+            scroller.dataset.swipeBound = '1';
+            let startX = 0;
+            let startY = 0;
+            let tracking = false;
+            let pointerId = null;
+            scroller.addEventListener('pointerdown', (e) => {
+                if (e.target.closest('.card-drag-handle, .bed-drag-handle, .card-bottom-strip, button, a, input, select, textarea')) return;
+                const touchScreen = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+                if (!touchScreen && e.pointerType === 'mouse') return;
+                tracking = true;
+                startX = e.clientX;
+                startY = e.clientY;
+                pointerId = e.pointerId;
+            });
+            const finish = (e) => {
+                if (!tracking || (pointerId != null && e.pointerId !== pointerId)) return;
+                tracking = false;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+                shiftDateByDays(dx < 0 ? 1 : -1);
+            };
+            scroller.addEventListener('pointerup', finish);
+            scroller.addEventListener('pointercancel', () => { tracking = false; });
         }
 
         function shiftDateByDays(delta) {
