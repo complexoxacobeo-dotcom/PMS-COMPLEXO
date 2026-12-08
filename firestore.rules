@@ -1,8 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // A recepción entra con usuario e contrasinal de config/main (non van no código).
+    // Despois de acertar, a app inicia sesión anónima en Firebase Auth.
+    // Estas regras esixen esa sesión. NON as despregues ata activar o proveedor
+    // Anonymous en Authentication; se non, o login de recepción deixa de poder ler.
+    // Unha sesión anónima non comproba o contrasinal: a pantalla si. Calquera que
+    // chame a signInAnonymously pola API tería o mesmo acceso. É o máximo que se
+    // pode pechar sen cambiar onde está gardado o contrasinal.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
   }
 }
