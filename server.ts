@@ -87,7 +87,7 @@ async function fetchAllowedIcal(startUrl: string) {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
   app.use(rejectOversized);
 
   app.get("/api/proxy-ical", requireAuth, async (req, res) => {

@@ -61,6 +61,19 @@ A primeira vez que alguén entra coa app nova, se en `config/main` aínda está 
 
 `/api/proxy-ical` só descarga hosts da lista de `src/ical-hosts.js` (Booking, Airbnb, Expedia, Google Calendar, e outras canles que xa se usaban). Para unha canle nova, engade alí o dominio e volve a publicar o servidor.
 
-## Volver a AI Studio / Cloud Run
+## Publicar en Cloud Run
 
-Este repositorio é a copia que hai que publicar. AI Studio non colle só o de GitHub: hai que substituír o proxecto de AI Studio por estes ficheiros (ou construír a imaxe de Cloud Run a partir de aquí, con `npm run build` e `npm start`). Non se despregou nada nesta revisión: a app que está agora en Cloud Run segue a ser a vella ata que se publique esta.
+A imaxe constrúese co `Dockerfile` da raíz (`npm ci`, `npm run build`, arranque con `node dist/server.cjs` no porto `PORT`, 8080 en Cloud Run).
+
+```bash
+gcloud run deploy planning-complexo-xacobeo \
+  --source . \
+  --project tarefas-complexo \
+  --region europe-west1 \
+  --port 8080 \
+  --allow-unauthenticated
+```
+
+As variables `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` póñense no servizo (Cloud Run → Variables), non no comando de arriba. Non despregues as regras de Firestore ata comprobar que a entrada con Google funciona.
+
+`/__/auth/handler` en `tarefas-complexo.firebaseapp.com` responde. `/__/firebase/init.json` dá 404 porque non hai un sitio de Firebase Hosting publicado. Esta app non carga ese ficheiro: a configuración vai en `firebase-applet-config.json`. O que fai falta para o popup é o proveedor Google activo, o dominio de Cloud Run en Authorized domains, e no cliente OAuth de Google Cloud as orixes `https://planning-complexo-xacobeo-505162152462.europe-west1.run.app` e `https://tarefas-complexo.firebaseapp.com`, coa redirección `https://tarefas-complexo.firebaseapp.com/__/auth/handler`.
