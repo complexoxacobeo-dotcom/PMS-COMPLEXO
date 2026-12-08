@@ -3508,15 +3508,24 @@
             document.getElementById('btnMainMultiSelect').classList.remove('text-white'); document.getElementById('btnMainMultiSelect').classList.add('text-slate-900');
             
             if((!appState.dailyData[currentPlaningDate] || appState.dailyData[currentPlaningDate].length === 0) && typeof google !== 'undefined' && google.script) {
-                showLoader();
+                if (!appState.dailyData[currentPlaningDate]) appState.dailyData[currentPlaningDate] = [];
+                if (appState.baseRooms.length) {
+                    xerarDiaSeNonExiste();
+                    renderGrid();
+                    filterGrid();
+                }
                 const reqDate = currentPlaningDate;
                 google.script.run
                     .withSuccessHandler((response) => {
+                        if (reqDate !== currentPlaningDate) return;
                         if (response && Array.isArray(response.dayData) && response.dayData.length > 0) {
                             appState.dailyData[reqDate] = response.dayData;
                             appState.dailyData[reqDate].forEach(patchRoomServices);
                         } else if (!appState.dailyData[reqDate]) {
                             appState.dailyData[reqDate] = [];
+                        }
+                        if (response && response.config && Array.isArray(response.config.baseRooms) && response.config.baseRooms.length && appState.baseRooms.length === 0) {
+                            appState.baseRooms = response.config.baseRooms;
                         }
                         xerarDiaSeNonExiste();
                         hideLoader(); renderGrid(); filterGrid(); if(typeof renderPersoalLibrando === "function") renderPersoalLibrando();
@@ -3524,7 +3533,9 @@
                     .withFailureHandler((err) => {
                         console.error("Erro ao cargar datos:", err);
                         hideLoader();
-                        cAlert("Erro ao cargar os datos. Revisa a túa conexión.");
+                        xerarDiaSeNonExiste();
+                        renderGrid();
+                        filterGrid();
                     })
                     .getInitialData(reqDate);
                 return; 

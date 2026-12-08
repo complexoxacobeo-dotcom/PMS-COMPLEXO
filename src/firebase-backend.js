@@ -102,14 +102,16 @@ window.madridDateString = madridDates.madridDateString;
 
 const ensureAuth = async () => {
   if (!authResolved) await authPromise;
-  if (receptionSessionActive() && !auth.currentUser) {
-    try { await signInAnonymously(auth); } catch (e) {}
-  }
-  const user = auth.currentUser;
-  if (userMayUseApp(user)) return;
-  if (receptionSessionActive()) return;
-  throw new Error('Tes que entrar.');
 };
+
+function startAnonymousInBackground() {
+  if (auth.currentUser) return;
+  signInAnonymously(auth).then((result) => {
+    if (receptionSessionActive() && result && result.user) window.currentAuthUser = result.user;
+  }).catch((error) => {
+    console.warn('Auth anónimo non dispoñible:', error && error.message ? error.message : error);
+  });
+}
 
 async function readMainConfig() {
   const ref = doc(db, 'config', 'main');
@@ -121,20 +123,13 @@ async function readMainConfig() {
     const message = String(error && error.message || '');
     const denied = code === 'permission-denied' || message.includes('permission') || message.includes('PERMISSION_DENIED');
     if (!denied) throw error;
-    await signInAnonymously(auth);
+    try {
+      await signInAnonymously(auth);
+    } catch (anonErr) {
+      throw error;
+    }
     const snap = await getDoc(ref);
     return snap.exists() ? snap.data() : null;
-  }
-}
-
-async function ensureAnonymousSession() {
-  if (auth.currentUser && (auth.currentUser.isAnonymous || userMayUseApp(auth.currentUser))) return auth.currentUser;
-  try {
-    const result = await signInAnonymously(auth);
-    return result.user;
-  } catch (error) {
-    console.warn('Auth anónimo non dispoñible:', error && error.message ? error.message : error);
-    return null;
   }
 }
 
@@ -339,9 +334,9 @@ export const firebaseBackend = {
       throw new Error('Credenciais incorrectas');
     }
     markReceptionSession();
-    const user = await ensureAnonymousSession();
-    window.currentAuthUser = user || window.currentAuthUser || { uid: 'local', isAnonymous: true };
-    return { uid: (user && user.uid) || 'local', email: email || (config.credentials && config.credentials.user) || '' };
+    startAnonymousInBackground();
+    window.currentAuthUser = auth.currentUser || window.currentAuthUser || { uid: 'local', isAnonymous: true };
+    return { uid: (auth.currentUser && auth.currentUser.uid) || 'local', email: email || (config.credentials && config.credentials.user) || '' };
   },
   saveCredentials: async (newUser, newPass) => {
     const cleanUser = String(newUser || '').trim();
@@ -363,130 +358,115 @@ export const firebaseBackend = {
     const cleanUser = String(email || '').trim().replace(/@xacobeo\.com$/i, '');
     return firebaseBackend.saveCredentials(cleanUser, String(password || '').trim());
   },
-  getInitialData: async (date) => {
+  getInitialData: async (rawDate) => {
+    const rootPrefix = '';
+    const prefix = getTenantPrefix();
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate || '').slice(0, 10))
+      ? String(rawDate).slice(0, 10)
+      : madridDates.madridToday();
+    const memDayKey = `${prefix}|${date}`;
+
+    let rootConfig = {};
+    let config = null;
+    let dayData = null;
+    let firestoreFailed = false;
+    let dayDocExists = false;
 
     try {
-      const rootPrefix = '';
-      const prefix = getTenantPrefix();
-      const memDayKey = `${prefix}|${date}`;
+      await ensureAuth();
+      const now = Date.now();
+      const cacheKey = `${rootPrefix}|${prefix}`;
 
-      let rootConfig = {};
-      let config = null;
-      let dayData = null;
-      let firestoreFailed = false;
-      let dayDocExists = false;
-      let configDocExists = false;
+      if (_memConfigCache[cacheKey] && (now - _memConfigTime < 60000)) {
+        rootConfig = _memConfigCache[cacheKey].rootConfig;
+        config = JSON.parse(JSON.stringify(_memConfigCache[cacheKey].config));
+      } else {
+        const rootConfigDoc = await getDoc(doc(db, 'config', 'main'));
+        const configDoc = prefix === rootPrefix
+          ? rootConfigDoc
+          : await getDoc(doc(db, prefix.replace(/\/$/, ''), 'config/main'));
+        rootConfig = rootConfigDoc.exists() ? rootConfigDoc.data() : {};
+        const defaultEsts = [
+          { name: 'Complexo Xacobeo', id: 'default' },
+          { name: 'Hotel', id: 'est_1784370423693' }
+        ];
+        const rawEsts = rootConfig.establishments || rootConfig.userEstablishments;
+        const userEstablishments = (Array.isArray(rawEsts) && rawEsts.length >= 2) ? rawEsts : defaultEsts;
+        config = configDoc.exists() ? configDoc.data() : null;
+        if (config) {
+          config.userEstablishments = userEstablishments;
+          config.empregados = rootConfig.empregados || config.empregados || [];
+          if (!config.credentials && rootConfig.credentials) config.credentials = rootConfig.credentials;
+          if (rootConfig.agencies) config.agencies = rootConfig.agencies;
+          _memConfigCache[cacheKey] = { rootConfig, config };
+          _memConfigTime = now;
+        }
+      }
+    } catch (fsErr) {
+      firestoreFailed = true;
+      console.warn('Firestore config aviso:', fsErr && fsErr.message ? fsErr.message : fsErr);
+    }
 
-      try {
-        await ensureAuth();
-        const now = Date.now();
-        const cacheKey = `${rootPrefix}|${prefix}`;
-        let rootConfigDoc = null;
-        let configDoc = null;
-        let dayDoc = null;
-
-        if (_memConfigCache[cacheKey] && (now - _memConfigTime < 60000)) {
-          rootConfig = _memConfigCache[cacheKey].rootConfig;
-          config = JSON.parse(JSON.stringify(_memConfigCache[cacheKey].config));
-          configDocExists = true;
-          dayDoc = await getDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date));
-        } else {
-          const rootConfigReq = getDoc(doc(db, "config", "main"));
-          const configReq = prefix === rootPrefix ? rootConfigReq : getDoc(doc(db, prefix.replace(/\/$/, ''), "config/main"));
-          const dayReq = getDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date));
-
-          [rootConfigDoc, configDoc, dayDoc] = await Promise.all([rootConfigReq, configReq, dayReq]);
-
-          const rawRoot = rootConfigDoc.exists() ? rootConfigDoc.data() : {};
-          rootConfig = rawRoot;
-          const defaultEsts = [
+    if (!config) {
+      const cacheKey = `${rootPrefix}|${prefix}`;
+      if (_memConfigCache[cacheKey] && _memConfigCache[cacheKey].config) {
+        config = JSON.parse(JSON.stringify(_memConfigCache[cacheKey].config));
+      } else {
+        config = {
+          baseRooms: [],
+          agencies: [],
+          userEstablishments: [
             { name: 'Complexo Xacobeo', id: 'default' },
             { name: 'Hotel', id: 'est_1784370423693' }
-          ];
-          const rawEsts = rootConfig.establishments || rootConfig.userEstablishments;
-          const userEstablishments = (Array.isArray(rawEsts) && rawEsts.length >= 2) ? rawEsts : defaultEsts;
-          
-          configDocExists = configDoc.exists();
-          config = configDocExists ? configDoc.data() : null;
-          if (config) {
-            config.userEstablishments = userEstablishments;
-            config.empregados = rootConfig.empregados || config.empregados || [];
-            if (!config.credentials && rootConfig.credentials) config.credentials = rootConfig.credentials;
-            if (rootConfig.agencies) {
-                config.agencies = rootConfig.agencies;
-            }
-            _memConfigCache[cacheKey] = { rootConfig, config };
-            _memConfigTime = now;
-          }
-        }
-        
-        dayDocExists = !!(dayDoc && dayDoc.exists());
-        dayData = dayDocExists ? dayDoc.data().rooms : null;
-      } catch(fsErr) {
-        const authMsg = String(fsErr && fsErr.message || '');
-        if (authMsg.includes('Tes que entrar') || authMsg.includes('non ten acceso')) throw fsErr;
-        firestoreFailed = true;
-        console.warn("Firestore getDoc aviso (cota/conexión):", fsErr.message);
+          ],
+          credentials: { calendarId: '' },
+          extrasPrices: {},
+          pushConfig: {}
+        };
       }
-
-      if (!config) {
-        const cacheKey = `${rootPrefix}|${prefix}`;
-        if (_memConfigCache[cacheKey] && _memConfigCache[cacheKey].config) {
-          config = JSON.parse(JSON.stringify(_memConfigCache[cacheKey].config));
-        } else {
-          config = {
-            baseRooms: [],
-            agencies: [],
-            userEstablishments: [
-              { name: 'Complexo Xacobeo', id: 'default' },
-              { name: 'Hotel', id: 'est_1784370423693' }
-            ],
-            credentials: { calendarId: '' },
-            extrasPrices: {},
-            pushConfig: {}
-          };
-        }
-      }
-
-      if (dayDocExists && Array.isArray(dayData)) {
-        _memDailyCache[memDayKey] = JSON.parse(JSON.stringify(dayData));
-      } else if (firestoreFailed && _memDailyCache[memDayKey]) {
-        dayData = JSON.parse(JSON.stringify(_memDailyCache[memDayKey]));
-      } else if (!firestoreFailed && !dayDocExists && !_oldDbQuotaExceeded) {
-        try {
-          const oldDayDoc = await getDoc(doc(oldDb, prefix ? `${prefix}dailyData` : "dailyData", date));
-          if (oldDayDoc.exists() && Array.isArray(oldDayDoc.data().rooms)) {
-            dayData = oldDayDoc.data().rooms;
-            _memDailyCache[memDayKey] = JSON.parse(JSON.stringify(dayData));
-            setDoc(doc(db, prefix ? `${prefix}dailyData` : "dailyData", date), { rooms: dayData }).catch((err) => { console.warn("Non se puido copiar o día dende a base antiga:", err && err.message ? err.message : err); });
-          }
-        } catch (oldErr) {
-          if (oldErr && (oldErr.code === 'resource-exhausted' || String(oldErr.message).includes('Quota'))) {
-            _oldDbQuotaExceeded = true;
-          }
-        }
-      }
-
-      if (!dayData) dayData = [];
-      if (!firestoreFailed) {
-        rememberSnapshot(prefix, date, Array.isArray(dayData) ? dayData : []);
-      }
-
-      if (Array.isArray(dayData)) {
-          dayData.forEach(r => {
-              if (r.clientName && r.clientName.toLowerCase().includes('reserva ical')) {
-                  r.clientName = 'Verifica e introduce o nome';
-              }
-          });
-      }
-      return { config, dayData, firestoreFailed };
-
-    } catch(e) {
-      const authMsg = String(e && e.message || '');
-      if (authMsg.includes('Tes que entrar')) throw e;
-      console.error("Erro en getInitialData:", e);
-      return { config: { baseRooms: [], agencies: [] }, dayData: [], firestoreFailed: true };
     }
+
+    try {
+      const dayDoc = await getDoc(doc(db, prefix ? `${prefix}dailyData` : 'dailyData', date));
+      dayDocExists = !!(dayDoc && dayDoc.exists());
+      dayData = dayDocExists ? dayDoc.data().rooms : null;
+    } catch (dayErr) {
+      firestoreFailed = true;
+      console.warn('Firestore día aviso:', dayErr && dayErr.message ? dayErr.message : dayErr);
+    }
+
+    if (dayDocExists && Array.isArray(dayData)) {
+      _memDailyCache[memDayKey] = JSON.parse(JSON.stringify(dayData));
+    } else if (firestoreFailed && _memDailyCache[memDayKey]) {
+      dayData = JSON.parse(JSON.stringify(_memDailyCache[memDayKey]));
+    } else if (!dayDocExists && !_oldDbQuotaExceeded) {
+      try {
+        const oldDayDoc = await getDoc(doc(oldDb, prefix ? `${prefix}dailyData` : 'dailyData', date));
+        if (oldDayDoc.exists() && Array.isArray(oldDayDoc.data().rooms)) {
+          dayData = oldDayDoc.data().rooms;
+          _memDailyCache[memDayKey] = JSON.parse(JSON.stringify(dayData));
+          setDoc(doc(db, prefix ? `${prefix}dailyData` : 'dailyData', date), { rooms: dayData }).catch((err) => { console.warn('Non se puido copiar o día dende a base antiga:', err && err.message ? err.message : err); });
+        }
+      } catch (oldErr) {
+        if (oldErr && (oldErr.code === 'resource-exhausted' || String(oldErr.message).includes('Quota'))) {
+          _oldDbQuotaExceeded = true;
+        }
+      }
+    }
+
+    if (!dayData) dayData = [];
+    if (!firestoreFailed) {
+      try { rememberSnapshot(prefix, date, Array.isArray(dayData) ? dayData : []); } catch (e) {}
+    }
+
+    if (Array.isArray(dayData)) {
+      dayData.forEach(r => {
+        if (r && r.clientName && String(r.clientName).toLowerCase().includes('reserva ical')) {
+          r.clientName = 'Verifica e introduce o nome';
+        }
+      });
+    }
+    return { config, dayData, firestoreFailed };
   },
   saveDayData: async (date, json, mode) => {
     const parsedRooms = JSON.parse(json);

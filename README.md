@@ -8,7 +8,7 @@ A app de verdade é `index.html` (a pantalla) xunto con `src/firebase-backend.js
 
 A recepción segue entrando co usuario `xacobeo` e o contrasinal que xa está en Firestore (`config/main`). Ese contrasinal non vai no código. Google queda como botón opcional.
 
-As regras novas piden que haxa unha sesión de Firebase (`request.auth != null`). A app, despois de acertar o contrasinal, abre unha sesión anónima. **Non despregues as regras ata activar o proveedor Anonymous.** Se as regras saen antes, ou sen ese proveedor, a recepción non pode ler o contrasinal e ninguén entra.
+As regras novas piden que haxa unha sesión de Firebase (`request.auth != null`). A app, despois de acertar o contrasinal, intenta abrir unha sesión anónima en segundo plano. Se o proveedor Anonymous está apagado, ese intento falla e ignórase: a lista de habitacións cárgase igual. **Non despregues as regras ata activar o proveedor Anonymous.** Se as regras saen antes, ou sen ese proveedor, a recepción non pode ler o contrasinal e ninguén entra.
 
 1. Publica primeiro a app (comando de Cloud Run máis abaixo). Mentres as regras de produción sigan abertas (`allow read, write: if true`), o login de `xacobeo` funciona igual ca agora, aínda que Anonymous non estea activado.
 2. No servizo de Cloud Run pon estas variables (non van no comando):
