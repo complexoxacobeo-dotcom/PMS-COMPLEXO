@@ -53,6 +53,10 @@ export async function verifyFirebaseIdToken(token: string): Promise<VerifiedUser
   if (payload.aud !== PROJECT_ID) throw new Error('Proxecto incorrecto');
   if (payload.iss !== `https://securetoken.google.com/${PROJECT_ID}`) throw new Error('Emisor incorrecto');
   if (!payload.sub) throw new Error('Token sen usuario');
+  const provider = payload.firebase && payload.firebase.sign_in_provider;
+  if (provider === 'anonymous') {
+    return { uid: String(payload.sub), email: '' };
+  }
   if (payload.email_verified !== true) throw new Error('Correo non verificado');
   const email = String(payload.email || '').toLowerCase();
   if (!isAllowedEmail(email)) throw new Error('Correo non autorizado');

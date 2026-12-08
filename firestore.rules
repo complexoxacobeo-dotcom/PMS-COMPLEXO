@@ -1,23 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // LISTA DE CORREOS CON ACCESO
-    // Ten que coincidir con src/allowed-emails.js.
-    // Placeholders de recepción (descomenta a liña na lista E en allowed-emails.js):
-    //   recepcion.albergue@gmail.com
-    //   recepcion.hotel@gmail.com
-    // Desprega estas regras SÓ DESPOIS de que a app nova (con entrada por Google) estea en marcha.
-    function isSignedInAllowed() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email is string
-        && request.auth.token.email.lower() in [
-          'complexoxacobeo@gmail.com'
-        ];
+    // A recepción entra con usuario e contrasinal de config/main (non van no código).
+    // Despois de acertar, a app inicia sesión anónima en Firebase Auth.
+    // Estas regras esixen esa sesión. NON as despregues ata activar o proveedor
+    // Anonymous en Authentication; se non, o login de recepción deixa de poder ler.
+    // Unha sesión anónima non comproba o contrasinal: a pantalla si. Calquera que
+    // chame a signInAnonymously pola API tería o mesmo acceso. É o máximo que se
+    // pode pechar sen cambiar onde está gardado o contrasinal.
+    function isSignedIn() {
+      return request.auth != null;
     }
 
     match /{document=**} {
-      allow read, write: if isSignedInAllowed();
+      allow read, write: if isSignedIn();
     }
   }
 }

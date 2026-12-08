@@ -24,13 +24,13 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
     const header = String(req.headers.authorization || "");
     const match = header.match(/^Bearer\s+(.+)$/i);
     if (!match) {
-      return res.status(401).json({ error: "Tes que entrar con Google." });
+      return res.status(401).json({ error: "Tes que entrar." });
     }
     req.authUser = await verifyFirebaseIdToken(match[1].trim());
     next();
   } catch (error) {
     console.error("Auth API:", error instanceof Error ? error.message : error);
-    return res.status(401).json({ error: "Sesión non válida ou correo sen acceso. Volve entrar con Google." });
+      return res.status(401).json({ error: "Sesión non válida. Volve entrar." });
   }
 }
 

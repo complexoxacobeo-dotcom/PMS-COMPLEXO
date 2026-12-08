@@ -564,8 +564,14 @@
                 <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
             </div>
             <h2 class="text-2xl font-black text-slate-800  mb-1">Acceso ao Sistema</h2>
-            <p class="text-sm font-bold text-slate-900 mb-6">Entra coa conta de Google que a dirección teña autorizada.</p>
-            <button onclick="doGoogleLoginOnly()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-3 rounded-xl shadow-lg transition transform hover:scale-105 flex items-center justify-center gap-1.5 shrink-0">
+            <p class="text-sm font-bold text-slate-900 mb-6">Usuario e contrasinal de recepción</p>
+            <input type="text" id="loginUser" placeholder="Usuario" value="" class="w-full p-3 mb-3 border border-slate-300/50 rounded-xl font-bold bg-slate-50/50 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition">
+            <div class="relative mb-6">
+                <input type="password" id="loginPass" placeholder="Contrasinal" class="w-full p-3 border border-slate-300/50 rounded-xl font-bold bg-slate-50/50 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition pr-10" onkeypress="if(event.key === 'Enter') doLogin()">
+            </div>
+            <button onclick="doLogin()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-black py-3 rounded-xl shadow-lg transition">Desbloquear Complexo Xacobeo</button>
+            <div class="flex items-center text-slate-500 my-4"><hr class="grow border-slate-300"> <span class="px-3 text-xs font-bold uppercase">ou, opcional</span> <hr class="grow border-slate-300"></div>
+            <button onclick="doGoogleLoginOnly()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-3 rounded-xl shadow-lg transition flex items-center justify-center gap-1.5">
                 <svg class="w-5 h-5" viewBox="0 0 24 24"><path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
                 Entrar con Google
             </button>
@@ -1695,9 +1701,9 @@
                     </div>
 
                     <div class="bg-slate-50/50   p-5 rounded-2xl border border-slate-200/50 ">
-                        <h3 class="text-sm font-black text-slate-900  uppercase tracking-wider mb-4">🔐 Acceso (Google)</h3>
+                        <h3 class="text-sm font-black text-slate-900  uppercase tracking-wider mb-4">🔐 Acceso</h3>
                         <div><label class="block text-xs font-bold text-slate-900  mb-1">Nome do Establecemento Actual</label><input type="text" id="confEstablecemento" placeholder="Ex: Complexo Xacobeo" class="w-full p-2 border rounded-lg font-bold mb-2">
-<button onclick="openManageEst()" class="w-full bg-emerald-100 text-emerald-800 py-2 rounded-lg font-bold border border-emerald-200/50  mb-4 text-xs">⚙️ Xestionar Establecementos (Crear, Borrar)</button></div><p class="text-xs font-bold text-slate-700 mb-3">O acceso é coa conta de Google autorizada. Para engadir o correo de recepción hai que actualizalo na lista de correos e nas regras (está explicado no README).</p>
+<button onclick="openManageEst()" class="w-full bg-emerald-100 text-emerald-800 py-2 rounded-lg font-bold border border-emerald-200/50  mb-4 text-xs">⚙️ Xestionar Establecementos (Crear, Borrar)</button></div><p class="text-xs font-bold text-slate-700 mb-3">A recepción entra con usuario e contrasinal (os de config/main). Google é opcional.</p>
                         <div class="grid grid-cols-2 gap-4 mb-2">
                             <div class="col-span-2"><label class="block text-xs font-bold text-slate-900  mb-1">ID Google Calendar</label><input type="text" id="confCalendarId" placeholder="Ex: NjhhND...group.calendar.google.com" class="w-full p-2 border rounded-lg font-bold text-xs"></div>
                             <div class="col-span-2 mt-4 pt-4 border-t">
@@ -2339,7 +2345,7 @@
         async function apiAuthHeaders(extra) {
             const user = window.currentAuthUser || (window.firebaseAuth && window.firebaseAuth.currentUser);
             if (!user || typeof user.getIdToken !== 'function') {
-                throw new Error('Tes que entrar con Google.');
+                throw new Error('Tes que entrar.');
             }
             const token = await user.getIdToken();
             return Object.assign({ 'Authorization': 'Bearer ' + token }, extra || {});
@@ -2531,7 +2537,8 @@
 
         function checkLogin() {
             const lo = document.getElementById('loginOverlay');
-            if (window.currentAuthUser) {
+            const sessionOk = sessionStorage.getItem('rx_logged_in') === 'true';
+            if (window.currentAuthUser || sessionOk) {
                 isLoggedIn = true;
                 if (lo) lo.style.display = 'none';
             } else {
@@ -2605,16 +2612,79 @@
         }
 
         function doLogin() {
-            doGoogleLoginOnly();
+            const userEl = document.getElementById('loginUser');
+            const passEl = document.getElementById('loginPass');
+            const u = userEl ? userEl.value : '';
+            const p = passEl ? passEl.value : '';
+            if (!u || !p) return;
+            const email = u.includes('@') ? u : u + '@xacobeo.com';
+            const fail = () => {
+                hideLoader();
+                const errEl = document.getElementById('loginError');
+                if (errEl) {
+                    errEl.innerText = 'Credenciais incorrectas';
+                    errEl.style.opacity = '1';
+                    setTimeout(() => { errEl.style.opacity = '0'; }, 3000);
+                }
+            };
+            const ok = () => {
+                isLoggedIn = true;
+                try { sessionStorage.setItem('rx_logged_in', 'true'); } catch (e) {}
+                const lo = document.getElementById('loginOverlay');
+                if (lo) {
+                    lo.style.opacity = '0';
+                    setTimeout(() => { lo.style.display = 'none'; }, 500);
+                }
+                hideLoader();
+                const hoxe = document.getElementById('planingDate') ? document.getElementById('planingDate').value : '';
+                if (typeof google !== 'undefined' && google.script) {
+                    showLoader();
+                    google.script.run
+                        .withSuccessHandler((res) => { handleInitialData(res); })
+                        .withFailureHandler((err) => { cAlert('Erro: ' + (err && err.message ? err.message : err)); hideLoader(); })
+                        .getInitialData(hoxe);
+                }
+            };
+            if (typeof google !== 'undefined' && google.script && google.script.run.doEmailLogin) {
+                showLoader();
+                google.script.run.withSuccessHandler(ok).withFailureHandler(fail).doEmailLogin(email, p);
+            } else {
+                fail();
+            }
         }
 
         function openChangePasswordModal() {
-            cAlert('O acceso é coa conta de Google. Os contrasinais xa non se gardan. Para darlle entrada a recepción hai que engadir o correo á lista de correos permitidos.');
+            const modal = document.getElementById('changePasswordModal');
+            if (!modal) return;
+            const userEl = document.getElementById('modalPassUser');
+            if (userEl && appState.credentials && appState.credentials.user) userEl.value = appState.credentials.user;
+            modal.classList.add('active');
         }
 
         function savePasswordFromModal() {
-            cAlert('O acceso é coa conta de Google. Os contrasinais xa non se gardan. Para darlle entrada a recepción hai que engadir o correo á lista de correos permitidos.');
-            closeModal('changePasswordModal');
+            const newUser = (document.getElementById('modalPassUser').value || '').trim();
+            const curPass = document.getElementById('modalCurrentPass').value || '';
+            const newPass = (document.getElementById('modalNewPass').value || '').trim();
+            const confPass = (document.getElementById('modalConfirmPass').value || '').trim();
+            if (!newUser || !newPass) return cAlert('Introduce o usuario e o novo contrasinal.');
+            if (confPass && newPass !== confPass) return cAlert('A confirmación non coincide.');
+            const email = newUser.includes('@') ? newUser : newUser + '@xacobeo.com';
+            if (typeof google === 'undefined' || !google.script) return cAlert('Non se pode gardar agora.');
+            google.script.run
+                .withSuccessHandler(() => {
+                    google.script.run
+                        .withSuccessHandler(() => {
+                            if (!appState.credentials) appState.credentials = {};
+                            appState.credentials.user = newUser;
+                            appState.credentials.pass = newPass;
+                            closeModal('changePasswordModal');
+                            cAlert('Credenciais actualizadas.');
+                        })
+                        .withFailureHandler((err) => cAlert('Erro ao gardar: ' + (err && err.message ? err.message : err)))
+                        .saveCredentials(newUser, newPass);
+                })
+                .withFailureHandler(() => cAlert('O contrasinal actual non é correcto.'))
+                .doEmailLogin(email, curPass);
         }
 
         async function lockSystem() {
@@ -2629,7 +2699,8 @@
         }
 
         function saveAdminSettings() {
-            appState.credentials = { calendarId: document.getElementById('confCalendarId') ? document.getElementById('confCalendarId').value : '' };
+            const prevCreds = appState.credentials || {};
+            appState.credentials = Object.assign({}, prevCreds, { calendarId: document.getElementById('confCalendarId') ? document.getElementById('confCalendarId').value : '' });
             appState.extrasPrices = {
                 breakfast: parseFloat(document.getElementById('confPBreakfast').value) || 0,
                 dinner: parseFloat(document.getElementById('confPDinner').value) || 0,
@@ -3393,7 +3464,7 @@
             if (response && response.config) {
                 appState.baseRooms = response.config.baseRooms || [];
                 appState.agencies = response.config.agencies || [];
-                if (response.config.credentials) appState.credentials = { calendarId: response.config.credentials.calendarId || '' };
+                if (response.config.credentials) appState.credentials = response.config.credentials;
                 if (response.config.extrasPrices) appState.extrasPrices = response.config.extrasPrices;
                 if (response.config.userEstablishments) appState.userEstablishments = response.config.userEstablishments;
                 if (response.config.pedidos) appState.pedidos = response.config.pedidos;
@@ -10556,24 +10627,28 @@ window.openVoiceModal = function() {
                     processScannedQr(decodeURIComponent(atob(qrParam)));
                 } else if (statusEl) {
                     statusEl.innerHTML = `<div class="flex flex-col gap-3 items-center w-full">
-                        <p class="text-sm font-black text-slate-800">ENTRA CON GOOGLE PARA VALIDAR</p>
-                        <button onclick="loginForQr('${qrParam}')" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-3 rounded-xl shadow-lg transition">Entrar con Google</button>
+                        <p class="text-sm font-black text-slate-800">CONTRASINAL DE RECEPCIÓN</p>
+                        <input type="password" id="qrPass" placeholder="Contrasinal" class="p-3 border rounded-xl font-bold w-full text-center text-xl outline-none">
+                        <button onclick="loginForQr('${qrParam}')" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-black py-3 rounded-xl shadow-lg">Acceder</button>
                     </div>`;
                 }
             }
         });
 
-        window.loginForQr = async function(qrParam) {
-            try {
-                await window.doGoogleLogin();
-                const statusEl = document.getElementById('qrStatusBox');
-                if (statusEl) statusEl.innerText = 'Procesando código...';
-                processScannedQr(decodeURIComponent(atob(qrParam)));
-            } catch (e) {
-                const msg = String(e && (e.code || e.message || e) || '');
-                if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) return;
-                cAlert(e && e.message ? e.message : 'Non se puido entrar con Google.');
+        window.loginForQr = function(qrParam) {
+            const pass = (document.getElementById('qrPass') && document.getElementById('qrPass').value) || '';
+            if (!pass || typeof google === 'undefined' || !google.script) {
+                cAlert('Contrasinal incorrecto');
+                return;
             }
+            google.script.run
+                .withSuccessHandler(() => {
+                    const statusEl = document.getElementById('qrStatusBox');
+                    if (statusEl) statusEl.innerText = 'Procesando código...';
+                    processScannedQr(decodeURIComponent(atob(qrParam)));
+                })
+                .withFailureHandler(() => cAlert('Contrasinal incorrecto'))
+                .doEmailLogin('xacobeo@xacobeo.com', pass);
         };
 
         window.processScannedQr = async function(dataStr) {

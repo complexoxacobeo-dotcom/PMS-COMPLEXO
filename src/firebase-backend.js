@@ -1,8 +1,9 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, collection, getDocs, updateDoc, query, where, orderBy, addDoc, documentId, onSnapshot, runTransaction } from 'firebase/firestore';
+import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut, signInAnonymously } from 'firebase/auth';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, query, where, orderBy, addDoc, documentId, onSnapshot, runTransaction } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
 import { isAllowedEmail } from './allowed-emails.js';
+import { credentialsMatch } from './reception-login.js';
 import { addCalendarDays, eachCalendarDate } from './madrid-dates.js';
 import { mergeDayRooms } from './room-merge.js';
 import * as madridDates from './madrid-dates.js';
@@ -54,15 +55,34 @@ try {
   }
 } catch (e) {}
 
+function receptionSessionActive() {
+  try { return sessionStorage.getItem('rx_logged_in') === 'true'; } catch (e) { return false; }
+}
+
+function markReceptionSession() {
+  try { sessionStorage.setItem('rx_logged_in', 'true'); } catch (e) {}
+}
+
+function clearReceptionSession() {
+  try { sessionStorage.removeItem('rx_logged_in'); } catch (e) {}
+}
+
+function userMayUseApp(user) {
+  if (!user) return false;
+  if (user.isAnonymous && receptionSessionActive()) return true;
+  return !!(user.emailVerified && isAllowedEmail(user.email));
+}
+
 function acceptAuthUser(user) {
-  const allowed = !!(user && user.emailVerified && isAllowedEmail(user.email));
-  if (user && !allowed) {
-    window.currentAuthUser = null;
-    signOut(auth).catch(() => {});
-    return null;
+  if (userMayUseApp(user)) {
+    window.currentAuthUser = user;
+    return user;
   }
-  window.currentAuthUser = allowed ? user : null;
-  return window.currentAuthUser;
+  window.currentAuthUser = null;
+  if (user && !user.isAnonymous) {
+    signOut(auth).catch(() => {});
+  }
+  return null;
 }
 
 const authPromise = new Promise((resolve) => {
@@ -82,11 +102,41 @@ window.madridDateString = madridDates.madridDateString;
 
 const ensureAuth = async () => {
   if (!authResolved) await authPromise;
-  const user = auth.currentUser;
-  if (!user || !user.emailVerified || !isAllowedEmail(user.email)) {
-    throw new Error('Tes que entrar cunha conta de Google autorizada.');
+  if (receptionSessionActive() && !auth.currentUser) {
+    try { await signInAnonymously(auth); } catch (e) {}
   }
+  const user = auth.currentUser;
+  if (userMayUseApp(user)) return;
+  if (receptionSessionActive()) return;
+  throw new Error('Tes que entrar.');
 };
+
+async function readMainConfig() {
+  const ref = doc(db, 'config', 'main');
+  try {
+    const snap = await getDoc(ref);
+    return snap.exists() ? snap.data() : null;
+  } catch (error) {
+    const code = error && error.code;
+    const message = String(error && error.message || '');
+    const denied = code === 'permission-denied' || message.includes('permission') || message.includes('PERMISSION_DENIED');
+    if (!denied) throw error;
+    await signInAnonymously(auth);
+    const snap = await getDoc(ref);
+    return snap.exists() ? snap.data() : null;
+  }
+}
+
+async function ensureAnonymousSession() {
+  if (auth.currentUser && (auth.currentUser.isAnonymous || userMayUseApp(auth.currentUser))) return auth.currentUser;
+  try {
+    const result = await signInAnonymously(auth);
+    return result.user;
+  } catch (error) {
+    console.warn('Auth anónimo non dispoñible:', error && error.message ? error.message : error);
+    return null;
+  }
+}
 
 async function signInWithGoogle({ mailbox = false } = {}) {
   const result = await signInWithPopup(auth, mailbox ? mailboxProvider : loginProvider);
@@ -279,14 +329,39 @@ export const firebaseBackend = {
   },
 
   getGoogleAccessToken: () => googleAccessToken,
-  doEmailLogin: async () => {
-    throw new Error('O acceso con contrasinal xa non está dispoñible. Entra con Google.');
+  doEmailLogin: async (email, password) => {
+    const config = await readMainConfig();
+    if (!credentialsMatch(config, email, password)) {
+      clearReceptionSession();
+      if (auth.currentUser && auth.currentUser.isAnonymous) {
+        try { await signOut(auth); } catch (e) {}
+      }
+      throw new Error('Credenciais incorrectas');
+    }
+    markReceptionSession();
+    const user = await ensureAnonymousSession();
+    window.currentAuthUser = user || window.currentAuthUser || { uid: 'local', isAnonymous: true };
+    return { uid: (user && user.uid) || 'local', email: email || (config.credentials && config.credentials.user) || '' };
   },
-  saveCredentials: async () => {
-    throw new Error('Os contrasinais xa non se gardan. O acceso é coa conta de Google autorizada.');
+  saveCredentials: async (newUser, newPass) => {
+    const cleanUser = String(newUser || '').trim();
+    const cleanPass = String(newPass || '').trim();
+    if (!cleanUser || !cleanPass) throw new Error('Falta o usuario ou o contrasinal.');
+    await ensureAuth();
+    let calendarId = '';
+    try {
+      const current = await readMainConfig();
+      if (current && current.credentials && current.credentials.calendarId) calendarId = current.credentials.calendarId;
+    } catch (e) {}
+    const creds = { user: cleanUser, pass: cleanPass, calendarId };
+    await setDoc(doc(db, 'config', 'main'), { credentials: creds }, { merge: true });
+    _memConfigCache = {};
+    _memConfigTime = 0;
+    return { success: true, credentials: creds };
   },
-  doEmailRegister: async () => {
-    throw new Error('O acceso con contrasinal xa non está dispoñible. Entra con Google.');
+  doEmailRegister: async (email, password) => {
+    const cleanUser = String(email || '').trim().replace(/@xacobeo\.com$/i, '');
+    return firebaseBackend.saveCredentials(cleanUser, String(password || '').trim());
   },
   getInitialData: async (date) => {
 
@@ -323,23 +398,7 @@ export const firebaseBackend = {
           [rootConfigDoc, configDoc, dayDoc] = await Promise.all([rootConfigReq, configReq, dayReq]);
 
           const rawRoot = rootConfigDoc.exists() ? rootConfigDoc.data() : {};
-          if (rawRoot.credentials && rawRoot.credentials.pass) {
-            const calendarId = rawRoot.credentials.calendarId || '';
-            setDoc(doc(db, 'config', 'main'), { credentials: { calendarId } }, { merge: true })
-              .catch((err) => console.warn('Non se puido retirar o contrasinal gardado:', err && err.message ? err.message : err));
-          }
           rootConfig = rawRoot;
-          if (rootConfig.credentials) {
-            rootConfig.credentials = { calendarId: rootConfig.credentials.calendarId || '' };
-          }
-          if (configDoc && configDoc.exists() && configDoc.id && configDoc.ref && configDoc.ref.path !== 'config/main') {
-            const rawCfg = configDoc.data();
-            if (rawCfg.credentials && rawCfg.credentials.pass) {
-              const calendarId = rawCfg.credentials.calendarId || '';
-              setDoc(configDoc.ref, { credentials: { calendarId } }, { merge: true })
-                .catch((err) => console.warn('Non se puido retirar o contrasinal do establecemento:', err && err.message ? err.message : err));
-            }
-          }
           const defaultEsts = [
             { name: 'Complexo Xacobeo', id: 'default' },
             { name: 'Hotel', id: 'est_1784370423693' }
@@ -352,8 +411,7 @@ export const firebaseBackend = {
           if (config) {
             config.userEstablishments = userEstablishments;
             config.empregados = rootConfig.empregados || config.empregados || [];
-            const calendarId = (config.credentials && config.credentials.calendarId) || (rootConfig.credentials && rootConfig.credentials.calendarId) || '';
-            config.credentials = { calendarId };
+            if (!config.credentials && rootConfig.credentials) config.credentials = rootConfig.credentials;
             if (rootConfig.agencies) {
                 config.agencies = rootConfig.agencies;
             }
@@ -366,7 +424,7 @@ export const firebaseBackend = {
         dayData = dayDocExists ? dayDoc.data().rooms : null;
       } catch(fsErr) {
         const authMsg = String(fsErr && fsErr.message || '');
-        if (authMsg.includes('Google autorizada') || authMsg.includes('non ten acceso')) throw fsErr;
+        if (authMsg.includes('Tes que entrar') || authMsg.includes('non ten acceso')) throw fsErr;
         firestoreFailed = true;
         console.warn("Firestore getDoc aviso (cota/conexión):", fsErr.message);
       }
@@ -425,7 +483,7 @@ export const firebaseBackend = {
 
     } catch(e) {
       const authMsg = String(e && e.message || '');
-      if (authMsg.includes('Google autorizada') || authMsg.includes('non ten acceso')) throw e;
+      if (authMsg.includes('Tes que entrar')) throw e;
       console.error("Erro en getInitialData:", e);
       return { config: { baseRooms: [], agencies: [] }, dayData: [], firestoreFailed: true };
     }
@@ -462,9 +520,9 @@ export const firebaseBackend = {
   },
   saveAppConfig: async (json) => {
     const data = JSON.parse(json);
-    if (data.credentials) {
-      data.credentials = { calendarId: data.credentials.calendarId || '' };
-    } else {
+    let calendarOnly = null;
+    if (data.credentials && !data.credentials.pass) {
+      calendarOnly = data.credentials.calendarId || '';
       delete data.credentials;
     }
     const prefix = getTenantPrefix();
@@ -476,6 +534,11 @@ export const firebaseBackend = {
       if (data.empregados) updates.empregados = data.empregados;
       if (data.credentials) updates.credentials = data.credentials;
       await setDoc(doc(db, 'config', 'main'), updates, { merge: true });
+    }
+    if (calendarOnly != null) {
+      try {
+        await updateDoc(doc(db, 'config', 'main'), { 'credentials.calendarId': calendarOnly });
+      } catch (e) {}
     }
     await setDoc(doc(db, prefix ? prefix.replace(/\/$/, '') : 'config', prefix ? 'config/main' : 'main'), data);
     _memConfigCache = {};
@@ -1214,5 +1277,6 @@ Object.defineProperty(window, 'google', {
 });
 
 window.firebaseBackend = firebaseBackend;
+window.credentialsMatch = credentialsMatch;
 window.doGoogleLogin = () => signInWithGoogle({ mailbox: false });
 window.connectGoogleMailbox = () => signInWithGoogle({ mailbox: true });
